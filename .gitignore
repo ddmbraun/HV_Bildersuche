@@ -1,0 +1,65 @@
+# ── OAuth-Geheimnisse – NIEMALS committen! ────────────────────
+# Voll-Zugriff auf Google Drive + Sheets, wer diese Dateien hat,
+# hat das komplette Drive-Konto.
+Scanner/credentials.json
+Scanner/token.json
+Scanner/scanner.lock
+
+# Geocoding-Cache (enthält GPS-/Adressdaten der Objekte)
+Scanner/geo_cache_v2.json
+Scanner/geo_cache*.json
+Scanner/360_roh/
+Scanner/360_fertig/
+
+# ⚠ 11.08.2026: Die alten Regeln zeigten auf "Scanner/360_rohbilder.*",
+# die Dateien liegen aber unter "Scanner/_360-Grad/" – die Regeln griffen
+# NICHT. Ein "git add ." hätte 360_rohbilder.html (309 KB, 380 NAS-Pfade
+# mit Kundenordnern) veröffentlicht. Jetzt ohne Pfadbindung:
+360_rohbilder.html
+360_rohbilder.csv
+360_rohbilder*
+/Scanner/
+
+# ⚠ Sicherungsdateien – enthalten alte Stände inkl. Kundendaten
+*.bak
+*.bak_*
+*.BACKUP-*
+index.html.bak*
+sw.js.bak*
+
+# Arbeitsdateien – gehören nicht auf den Webserver
+deploy_git.bat
+deploy_log.txt
+*.docx
+Was ist das.png
+
+# Lokale Testbilder
+360 test/
+
+# Backups gehören nicht ins Repository
+backup/
+Backup_*/
+
+# Interne Arbeits-/Doku-Dateien
+# Grundsatz seit 11.08.2026: ALLE .md bleiben lokal, einzige Ausnahme README.md.
+# ⚠ LIESMICH.md ist die INTERNE Anleitung (Fallen, Wege, Regeln) und darf
+#   niemals hochgeladen werden.
+*.md
+!README.md
+AENDERUNGEN_TODO.md
+Pruefbericht_*.md
+CLAUDE.md
+docs/
+
+# ⚠ 11.08.2026: Prüfwerkzeuge – die Sperre fehlte hier als einzige der drei
+#   Repos. Die Prüfdateien enthalten die Kundennamen-Sperrliste im Klartext;
+#   ungesperrt hätten sie genau das veröffentlicht, wovor sie schützen sollen.
+/_pruefung/
+
+# Apps-Script-Altbestand (ungenutzt, enthält ggf. SECRET)
+ThumbnailProxy.gs
+_Archiv_ungenutzt/
+
+# Office-/Temp-Dateien
+~$*
+*.tmp

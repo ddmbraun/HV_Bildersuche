@@ -28,6 +28,13 @@ index.html.bak*
 sw.js.bak*
 
 # Arbeitsdateien – gehören nicht auf den Webserver
+# ⚠ 13.08.2026: Hier war deploy_git.bat nur ÜBER SEINEN NAMEN gesperrt – als
+#   einziges der drei Repos gab es gar keine Endungs-Sperre für Skripte. Jede
+#   neue .bat/.cmd/.ps1 wäre ungesperrt gewesen (aufgefallen an
+#   1_HOCHLADEN_Neuaufbau.cmd). Jetzt wie bei 05_ und 06_ nach Endung gesperrt.
+*.bat
+*.cmd
+*.ps1
 deploy_git.bat
 deploy_log.txt
 *.docx

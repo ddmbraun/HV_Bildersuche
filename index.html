@@ -893,7 +893,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       padding: 9px 2px 0;
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 840px) {
       #ordner-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
     }
 
@@ -1036,7 +1036,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     }
 
     /* ── Responsive ──────────────────────────────────────── */
-    @media (max-width: 600px) {
+    @media (max-width: 840px) {
       /* V2 (Ein-Zeilen-Kopf): Titeltext und Name weichen, der gruene
          Punkt am Zahnrad heisst "angemeldet". Kopf bleibt beim Scrollen oben. */
       header { flex-wrap: nowrap; height: 52px; padding: 8px 12px; gap: 8px;
@@ -1235,7 +1235,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v33</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v34</div>
   </div>
 </div>
 
@@ -2041,21 +2041,49 @@ async function fetchMitAuth(url, opts) {
 // 1. Drive-Metadaten → thumbnailLink (~30 KB statt Vollbild)
 // 2. Fallback: Original laden und clientseitig auf 400px verkleinern
 async function ladeThumbBlob(fileId) {
+  let gedrosselt = false;
   try {
     const metaR = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=thumbnailLink`);
     if (metaR.ok) {
       const meta = await metaR.json();
       if (meta.thumbnailLink) {
         const thumbUrl = meta.thumbnailLink.replace(/=s\d+(-c)?$/, '=s400');
-        const r = await fetch(thumbUrl);  // lh3.googleusercontent liefert i. d. R. CORS-Header
-        if (r.ok) return await r.blob();
+        // V4: Googles Serien-Drossel (429) - kurz warten und neu versuchen.
+        for (let versuch = 0; versuch < 3; versuch++) {
+          const r = await fetch(thumbUrl);  // lh3.googleusercontent liefert i. d. R. CORS-Header
+          if (r.ok) return await r.blob();
+          if (r.status !== 429 && r.status < 500) break;
+          gedrosselt = true;
+          await new Promise(w => setTimeout(w, 1500 * (versuch + 1)));
+        }
       }
+    } else if (metaR.status === 429) {
+      gedrosselt = true;
     }
   } catch(e) { /* CORS o. ä. → Fallback unten */ }
+  // V4: Bei Drossel NIE das Original ziehen - bei Panoramen waeren das 21 MB
+  // je Kachel (Tablet-Erstbefuellung 26.08.: 200 leere Kacheln). Der Original-
+  // Fallback bleibt nur fuer Dateien, die wirklich kein Thumbnail haben.
+  if (gedrosselt) throw new Error('429: Google drosselt gerade - spaeter erneut');
   const r = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const original = await r.blob();
   return await blobVerkleinern(original, 400);
+}
+
+// V4: Drive-Nachladungen gestaffelt (max 3 gleichzeitig) - 200 Kacheln auf
+// einen Schlag haben Googles Drossel erst ausgeloest.
+let _thumbSlots = 3;
+const _thumbWarte = [];
+function _thumbSlotNehmen() {
+  return new Promise(res => {
+    if (_thumbSlots > 0) { _thumbSlots--; res(); }
+    else _thumbWarte.push(res);
+  });
+}
+function _thumbSlotFrei() {
+  const naechster = _thumbWarte.shift();
+  if (naechster) naechster(); else _thumbSlots++;
 }
 
 // Bild-Blob proportional verkleinern (laengste Kante = maxPx), JPEG 85 %
@@ -2163,12 +2191,26 @@ async function ladeThumbnail(img, fileId, vorschauUrl) {
       // Fallback: kleines Thumbnail via Drive API (M1: kein Vollbild mehr)
       if (fileId && accessToken && !img.dataset.apiFallback) {
         img.dataset.apiFallback = "1";
+        await _thumbSlotNehmen();   // V4: gestaffelt statt 200 auf einmal
         try {
           const blob = await ladeThumbBlob(fileId);
           const cacheUrl = await hvCacheThumb(fileId, blob, '');
           img.src = cacheUrl;
           return;
-        } catch(e2) { console.warn('[HV] Drive-API-Fallback fehlgeschlagen:', fileId, e2.message); }
+        } catch(e2) {
+          console.warn('[HV] Drive-API-Fallback fehlgeschlagen:', fileId, e2.message);
+          // V4: War es nur die Drossel, nach einer Pause automatisch neu
+          // versuchen - sonst blieben die Kacheln bis zum Neuladen leer.
+          if (String(e2.message).indexOf('429') === 0) {
+            const karte = img.closest('.karte, .ordner-kachel');
+            if (karte) setTimeout(() => {
+              img.dataset.loaded = ""; img.dataset.apiFallback = "";
+              thumbObserver.observe(karte);
+            }, 9000);
+          }
+        } finally {
+          _thumbSlotFrei();
+        }
       }
       img.style.opacity = 0;
       const ph = img.parentElement && img.parentElement.querySelector('.karte-bild-placeholder');
@@ -2256,6 +2298,9 @@ function galerieAnzeigen(zeilen) {
           <div class="karte-datum">${escHtml(obj.datum)}</div>
         </div>
         <div class="karte-toggle">▾</div>
+      </div>
+      <div class="karte-details">
+        <div class="karte-pfad" title="${escHtml(obj.pfad)}">📂 ${jahrMarkieren(escHtml(obj.pfad || "– kein Ordnerpfad –"))}</div>
       </div>`;
 
     // Klick auf Info-Zeile → aus-/einklappen; Klick aufs Bild → Modal
@@ -3127,7 +3172,11 @@ ansichtSetzen(aktiveAnsicht);
 // Sichtbar bleibt am Handy: Trefferzahl, Liste/Kacheln, Ordner
 // und Auswählen (Auswählen ist ein Modus und braucht einen
 // erreichbaren Ausschalter).
-const _MOBIL_MQ = window.matchMedia("(max-width: 600px)");
+// V4: Grenze 600 → 840 px, damit auch das Tablet HOCHKANT (Galaxy Tab ~800 px)
+// die aufgeraeumte Ansicht bekommt (Zahnrad, Ein-Zeilen-Kopf, wegtauchende
+// Leiste). Quer (>840) bleibt die grosse Ansicht. Muss zu den beiden
+// @media (max-width: 840px)-Bloecken im CSS passen.
+const _MOBIL_MQ = window.matchMedia("(max-width: 840px)");
 
 const _ZAHNRAD_TEILE = [
   { id: "suche-ordner-btn",  gruppe: "suche"      },

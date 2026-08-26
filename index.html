@@ -592,7 +592,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       z-index: 10000;
       flex-shrink: 0;
     }
-    #pann-close {
+    #pann-close, #pann-scharf {
       background: rgba(255,255,255,.15);
       border: none;
       color: #fff;
@@ -601,6 +601,8 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       cursor: pointer;
       font-size: 13px;
     }
+    #pann-scharf { background: #1a73e8; }
+    #pann-scharf:disabled { opacity: .75; cursor: default; }
     #pann-container {
       flex: 1;
       width: 100%;
@@ -1065,6 +1067,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     lat:        9,  // J – Latitude
     lon:        10, // K – Longitude
     vorschau_s: 11, // L – =IMAGE() Formel (Sheets)
+    dreisechzig: 12, // M – "360" wenn 360-Grad-Aufnahme (Scanner setzt sie seit 26.08.2026)
   };
 </script>
 
@@ -1197,7 +1200,10 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 <div id="pann-overlay">
   <div id="pann-header">
     <span id="pann-titel">360°-Ansicht</span>
-    <button id="pann-close">✕ Schließen</button>
+    <span style="display:flex;gap:8px;flex-shrink:0">
+      <button id="pann-scharf" style="display:none">🔍 Volle Schärfe</button>
+      <button id="pann-close">✕ Schließen</button>
+    </span>
   </div>
   <div id="pann-container"></div>
 </div>
@@ -1309,6 +1315,7 @@ function zeilenObjekt(row) {
     original:   row[COL.original]  || "",
     lat:        row[COL.lat]       || "",
     lon:        row[COL.lon]       || "",
+    dreisechzig: (row[COL.dreisechzig] || "").trim() === "360",
   };
 }
 
@@ -1709,7 +1716,7 @@ async function sheetLaden(erzwingen = false) {
   alleZeilen = [];
 
   while (true) {
-    const bereich = `${SHEET_NAME}!A${startZeile}:L${startZeile + BATCH - 1}`;
+    const bereich = `${SHEET_NAME}!A${startZeile}:M${startZeile + BATCH - 1}`;
     setStatus(`Lade Daten … (${gesamtGeladen.toLocaleString("de")} geladen)`, "laden");
 
     // Spinner zeigen
@@ -1894,8 +1901,16 @@ async function ladeAlsBlobUrl(fileId) {
       const meta = await metaR.json();
       if (meta.thumbnailLink) {
         const url1600 = meta.thumbnailLink.replace(/=s\d+(-c)?$/, '=s1600');
-        const r1600 = await fetch(url1600);
-        if (r1600.ok) {
+        // v30: Google drosselt Serien-Abrufe (HTTP 429). Frueher fiel die App
+        // dann sofort auf das volle Original zurueck (bei Panoramen 15-25 MB) -
+        // jetzt wird bis zu zweimal kurz gewartet und neu versucht.
+        let r1600 = null;
+        for (let versuch = 0; versuch < 3; versuch++) {
+          r1600 = await fetch(url1600);
+          if (r1600.ok || (r1600.status !== 429 && r1600.status < 500)) break;
+          await new Promise(w => setTimeout(w, 1200 * (versuch + 1)));
+        }
+        if (r1600 && r1600.ok) {
           const blob1600 = await r1600.blob();
           try { await HvThumbCache.put(cacheKey, blob1600, ''); } catch(e) {}
           return URL.createObjectURL(blob1600);
@@ -2164,6 +2179,7 @@ function galerieAnzeigen(zeilen) {
 
     karte.innerHTML = `
       <div class="karte-bild-wrapper">
+        ${obj.dreisechzig ? '<div class="karte-badges"><span class="karte-badge">🌐 360°</span></div>' : ''}
         <img class="karte-bild" referrerpolicy="no-referrer" alt="${escHtml(obj.adresse)}">
         <div class="karte-bild-placeholder">📷</div>
       </div>
@@ -3359,6 +3375,8 @@ function pannSchliessen() {
   if (pannellumViewer) { try { pannellumViewer.destroy(); } catch(e){} pannellumViewer = null; }
   if (aktuelleBlobUrl) { URL.revokeObjectURL(aktuelleBlobUrl); aktuelleBlobUrl = null; }
   pannContainer.innerHTML = "";
+  const s = document.getElementById("pann-scharf");
+  if (s) { s.style.display = "none"; s.onclick = null; }
 }
 document.getElementById("pann-close").addEventListener("click", pannSchliessen);
 
@@ -3382,21 +3400,45 @@ function maxTexturGroesse() {
   } catch(e) { return 4096; }
 }
 
-document.getElementById("modal-btn-360").addEventListener("click", async () => {
-  if (!aktivesZeilenObj || !aktivesZeilenObj.datei_id) return;
-  const obj = aktivesZeilenObj;
+// v30: Die Kugel oeffnet SOFORT mit der schnellen 1600er-Fassung (dieselbe wie
+// in der Grossansicht, meist schon auf dem Geraet). Das Original (15-25 MB)
+// kommt erst auf Knopfdruck "🔍 Volle Schärfe" - Blickrichtung und Zoom bleiben
+// dabei erhalten. Grund: Beim Durchblaettern vieler Panoramen war das
+// Vollladen je Bild zu langsam, und Google drosselt Serien-Abrufe (429).
+function pannAufbauen(blobUrl, blick) {
+  if (aktuelleBlobUrl && aktuelleBlobUrl !== blobUrl) URL.revokeObjectURL(aktuelleBlobUrl);
+  aktuelleBlobUrl = blobUrl;
+  if (pannellumViewer) { try { pannellumViewer.destroy(); } catch(e){} pannellumViewer = null; }
+  pannContainer.innerHTML = "";
+  // requestAnimationFrame sicherstellt dass der Container seine Höhe hat,
+  // bevor Pannellum initialisiert wird (sonst rendert es in einem 0px-Container)
+  requestAnimationFrame(() => {
+    pannellumViewer = pannellum.viewer(pannContainer, {
+      type:         "equirectangular",
+      panorama:     aktuelleBlobUrl,
+      autoLoad:     true,
+      showZoomCtrl: true,
+      mouseZoom:    true,
+      hfov:         blick ? blick.hfov : 100,
+      minHfov:      30,  // Werkswert 50 erlaubt nur ~2,5-fach Zoom; 30 = ~4,5-fach. Noch kleiner wird pixelig (11904 px auf 360°).
+      pitch:        blick ? blick.pitch : 0,
+      yaw:          blick ? blick.yaw : 0,
+      strings:      { loadButtonLabel: "360° starten", loadingLabel: "Wird geladen …" },
+    });
+  });
+}
 
-  // Modal schließen, Overlay öffnen
-  modalSchliessen();
-  pannOverlay.classList.add("aktiv");
-  document.body.style.overflow = "hidden";
-  pannContainer.innerHTML = '<div style="color:#fff;text-align:center;padding:40px;font-size:16px">⏳ 360°-Bild wird geladen …</div>';
-  pannTitel.textContent = (obj.adresse || obj.ordnerName || obj.strasse || "360°-Ansicht");
-
+async function ladeVolleSchaerfe(obj, knopf) {
+  knopf.disabled = true;
+  knopf.textContent = "⏳ Lädt volle Schärfe …";
   try {
-    // v28: IMMER das Original laden. Das Modal haelt nur die 1600px-Fassung
-    // (ladeAlsBlobUrl) - als 360°-Kugel aufgespannt wirkt die matschig. Die
-    // fruehere C8-Wiederverwendung des Modal-Blobs ist deshalb raus.
+    // Blickrichtung und Zoom merken, damit es an Ort und Stelle scharf wird
+    let blick = null;
+    if (pannellumViewer) {
+      try { blick = { yaw: pannellumViewer.getYaw(), pitch: pannellumViewer.getPitch(), hfov: pannellumViewer.getHfov() }; } catch(e) {}
+    }
+
+    // v28: das Original laden - nur hier braucht die Kugel die vollen Pixel.
     // Drive API v3 mit Bearer-Token → kein CORS-Problem
     const resp = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${obj.datei_id}?alt=media`);
     if (!resp.ok) throw new Error("HTTP " + resp.status);
@@ -3407,6 +3449,7 @@ document.getElementById("modal-btn-360").addEventListener("click", async () => {
       const kopf = await blob.slice(0, 524288).text();
       if (!kopf.includes('GPano') && !kopf.includes('equirectangular')) {
         pannContainer.innerHTML = '<div style="color:#fc6;text-align:center;padding:30px;max-width:540px;margin:0 auto;line-height:1.5">⚠ Dieses Bild ist ein <b>ungestitchtes Insta360-Rohbild</b> (zwei Kreise).<br>Bitte in der Insta360-App bzw. Insta360 Studio als 360°-Foto exportieren und in Drive ersetzen.</div>';
+        knopf.style.display = "none";
         return;
       }
     } catch(e) { /* Prüfung fehlgeschlagen → trotzdem versuchen */ }
@@ -3424,31 +3467,41 @@ document.getElementById("modal-btn-360").addEventListener("click", async () => {
       });
       if (dim.w > glMax) {
         const ziel = Math.min(glMax, 5650); // 5650×2825 bleibt unterm iOS-Canvas-Limit
-        pannContainer.innerHTML = '<div style="color:#fff;text-align:center;padding:40px;font-size:16px">⏳ Panorama wird für dieses Gerät optimiert …</div>';
         blob = await blobVerkleinern(blob, ziel);
       }
     } catch(e) { /* im Zweifel Original versuchen */ }
 
-    if (aktuelleBlobUrl) URL.revokeObjectURL(aktuelleBlobUrl);
-    aktuelleBlobUrl = URL.createObjectURL(blob);
+    pannAufbauen(URL.createObjectURL(blob), blick);
+    knopf.textContent = "✓ Volle Schärfe";
+    knopf.disabled = true;
+  } catch(e) {
+    knopf.disabled = false;
+    knopf.textContent = "🔍 Volle Schärfe (Fehler – nochmal)";
+  }
+}
 
-    pannContainer.innerHTML = "";
-    // requestAnimationFrame sicherstellt dass der Container seine Höhe hat,
-    // bevor Pannellum initialisiert wird (sonst rendert es in einem 0px-Container)
-    requestAnimationFrame(() => {
-      pannellumViewer = pannellum.viewer(pannContainer, {
-        type:         "equirectangular",
-        panorama:     aktuelleBlobUrl,
-        autoLoad:     true,
-        showZoomCtrl: true,
-        mouseZoom:    true,
-        hfov:         100,
-        minHfov:      30,  // Werkswert 50 erlaubt nur ~2,5-fach Zoom; 30 = ~4,5-fach. Noch kleiner wird pixelig (11904 px auf 360°).
-        pitch:        0,
-        yaw:          0,
-        strings:      { loadButtonLabel: "360° starten", loadingLabel: "Wird geladen …" },
-      });
-    });
+document.getElementById("modal-btn-360").addEventListener("click", async () => {
+  if (!aktivesZeilenObj || !aktivesZeilenObj.datei_id) return;
+  const obj = aktivesZeilenObj;
+
+  // Modal schließen, Overlay öffnen
+  modalSchliessen();
+  pannOverlay.classList.add("aktiv");
+  document.body.style.overflow = "hidden";
+  pannContainer.innerHTML = '<div style="color:#fff;text-align:center;padding:40px;font-size:16px">⏳ 360°-Vorschau wird geladen …</div>';
+  pannTitel.textContent = (obj.adresse || obj.ordnerName || obj.strasse || "360°-Ansicht");
+
+  const scharfBtn = document.getElementById("pann-scharf");
+  scharfBtn.style.display = "none";
+
+  try {
+    // Schnelle 1600er-Fassung - identisch zur Grossansicht, meist aus dem Geraetespeicher
+    const vorschauUrl = await ladeAlsBlobUrl(obj.datei_id);
+    pannAufbauen(vorschauUrl, null);
+    scharfBtn.disabled = false;
+    scharfBtn.textContent = "🔍 Volle Schärfe";
+    scharfBtn.style.display = "inline-block";
+    scharfBtn.onclick = () => ladeVolleSchaerfe(obj, scharfBtn);
   } catch(e) {
     pannContainer.innerHTML = `<div style="color:#f66;text-align:center;padding:30px">Fehler beim Laden: ` + e.message + `</div>`;
   }

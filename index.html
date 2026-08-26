@@ -721,6 +721,17 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     .fmarke:hover { background: #d3e3fb; }
     .fmarke.alleaus { background: #fdecea; border-color: #f3b8b2; color: #b3261e; }
 
+    /* ── V3: Schriftgroesse - skaliert alle rem-basierten Groessen der App.
+       Stufen im Zahnrad unter "Anzeige", gemerkt in localStorage. */
+    html.schrift-plus1 { font-size: 109%; }
+    html.schrift-plus2 { font-size: 120%; }
+
+    /* ── V3: Bei aktivem Jahresfilter wird die Jahreszahl im Ordnernamen markiert */
+    .jahr-treffer {
+      background: #fff3bf; color: #7a5b00;
+      border-radius: 3px; padding: 0 3px; font-weight: 700;
+    }
+
     /* ── V2: Erfolgs-Statuszeile blendet sich nach ein paar Sekunden aus */
     #status-bar { transition: opacity .4s ease, max-height .4s ease, padding .4s ease; max-height: 80px; }
     #status-bar.status-weg { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
@@ -1213,9 +1224,18 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     <div class="eins-knoepfe" id="eins-daten"></div>
   </div>
 
+  <div class="eins-gruppe">
+    <div class="eins-titel">Anzeige</div>
+    <div class="eins-knoepfe" id="eins-anzeige">
+      <button class="sort-btn schrift-btn" data-schrift="0">A Normal</button>
+      <button class="sort-btn schrift-btn" data-schrift="1">A Größer</button>
+      <button class="sort-btn schrift-btn" data-schrift="2">A Groß</button>
+    </div>
+  </div>
+
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v31</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v33</div>
   </div>
 </div>
 
@@ -2595,6 +2615,15 @@ function zusatzFilter(basis) {
   return basis;
 }
 
+// V3: Bei aktivem Jahresfilter die Jahreszahl im Ordnernamen sichtbar machen.
+// Wird auf BEREITS escapten Text angewendet (Jahreszahlen enthalten kein HTML).
+// Ordner OHNE Markierung treffen dann uebers Aufnahmedatum ihrer Bilder.
+function jahrMarkieren(textEscaped) {
+  if (!jahrFilter) return textEscaped;
+  const re = new RegExp("(^|[^0-9])(" + jahrFilter + ")(?=[^0-9]|$)", "g");
+  return textEscaped.replace(re, '$1<mark class="jahr-treffer">$2</mark>');
+}
+
 function geoFilterSetzen(modus) {
   aktiverGeoFilter = (aktiverGeoFilter === modus) ? null : modus; // Klick auf aktiven = deaktivieren
   document.getElementById('filter-gps-btn').classList.toggle('aktiv', aktiverGeoFilter === 'gps');
@@ -2879,8 +2908,8 @@ function trefferOrdnerRendern() {
     const eltern = seg.slice(0, -1).join(" › ");
     html += `<button class="to-zeile" data-pfad="${escHtml(pfad)}" title="${escHtml(pfad)}">`
           + `<span>📂</span><span class="to-pfad">`
-          + (eltern ? `<span class="to-eltern">${escHtml(eltern)} › </span>` : "")
-          + `<span class="to-name">${escHtml(name)}</span></span>`
+          + (eltern ? `<span class="to-eltern">${jahrMarkieren(escHtml(eltern))} › </span>` : "")
+          + `<span class="to-name">${jahrMarkieren(escHtml(name))}</span></span>`
           + `<span class="to-anzahl">${anzahl.toLocaleString("de")}</span></button>`;
   });
   html += `</div>`;
@@ -2925,7 +2954,7 @@ function ordnerRendern(bilderAnzahl) {
     krumen.appendChild(t);
     const b = document.createElement("button");
     b.className = "brotkrume" + (i === ordnerPfadAktuell.length - 1 ? " aktuell" : "");
-    b.textContent = seg;
+    b.innerHTML = jahrMarkieren(escHtml(seg));   // V3: Jahreszahl auch hier markieren
     b.title = seg;
     b.addEventListener("click", () => ordnerNavigieren(i + 1));
     krumen.appendChild(b);
@@ -2991,7 +3020,7 @@ function ordnerRendern(bilderAnzahl) {
       </div>
       <div class="ordner-kachel-info">
         <span class="ordner-kachel-icon">📂</span>
-        <span class="ordner-kachel-name" title="${escHtml(name)}">${escHtml(name)}</span>
+        <span class="ordner-kachel-name" title="${escHtml(name)}">${jahrMarkieren(escHtml(name))}</span>
         <span class="ordner-kachel-anzahl">${e.anzahl.toLocaleString("de")}</span>
       </div>`;
     kachel.addEventListener("click", () => ordnerOeffnen(name));
@@ -3162,7 +3191,9 @@ document.addEventListener("keydown", e => {
 // Stand sichtbar bleiben.
 document.getElementById("einstellungen-panel").addEventListener("click", e => {
   const btn = e.target.closest("button");
-  if (!btn || btn.id === "aktualisieren-btn") return;
+  // V3: Schriftgroessen-Knoepfe lassen das Menue offen, damit man die
+  // Wirkung direkt vergleichen kann (wie beim Aktualisieren).
+  if (!btn || btn.id === "aktualisieren-btn" || btn.classList.contains("schrift-btn")) return;
   zahnradSchliessen();
 });
 
@@ -3195,6 +3226,24 @@ window.addEventListener("scroll", () => {
   else if (y < _scrollYalt - 6 || y <= 140) leiste.classList.remove("leiste-weg");
   _scrollYalt = y;
 }, { passive: true });
+
+// ── V3: Schriftgroesse (Zahnrad → Anzeige), gemerkt in localStorage ──
+let schriftStufe = 0;
+try { schriftStufe = parseInt(localStorage.getItem("hv_schrift") || "0", 10) || 0; } catch(e) {}
+
+function schriftAnwenden() {
+  document.documentElement.classList.toggle("schrift-plus1", schriftStufe === 1);
+  document.documentElement.classList.toggle("schrift-plus2", schriftStufe === 2);
+  document.querySelectorAll(".schrift-btn").forEach(b =>
+    b.classList.toggle("aktiv", parseInt(b.dataset.schrift, 10) === schriftStufe));
+}
+
+document.querySelectorAll(".schrift-btn").forEach(b => b.addEventListener("click", () => {
+  schriftStufe = parseInt(b.dataset.schrift, 10) || 0;
+  try { localStorage.setItem("hv_schrift", String(schriftStufe)); } catch(e) {}
+  schriftAnwenden();
+}));
+schriftAnwenden();
 
 // ── R1: Alle Filter zurücksetzen (23.07.2026) ────────────────
 // Wunsch Frank: EIN Knopf statt sieben einzelne Schalter – und

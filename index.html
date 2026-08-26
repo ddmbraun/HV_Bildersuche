@@ -709,6 +709,22 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       backdrop-filter: blur(2px);
     }
 
+    /* ── V2: Filter-Marken – zeigen aktive Filter, Tipp aufs ✕ schaltet ab */
+    #filter-marken { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; margin-top: 4px; }
+    #filter-marken:empty { display: none; margin-top: 0; }
+    .fmarke {
+      background: #e3edfd; border: 1px solid #a8c7f5; color: #1a53a8;
+      border-radius: 999px; font-size: .78rem; padding: 3px 11px;
+      cursor: pointer; user-select: none; border-style: solid;
+      font-family: inherit; line-height: 1.5;
+    }
+    .fmarke:hover { background: #d3e3fb; }
+    .fmarke.alleaus { background: #fdecea; border-color: #f3b8b2; color: #b3261e; }
+
+    /* ── V2: Erfolgs-Statuszeile blendet sich nach ein paar Sekunden aus */
+    #status-bar { transition: opacity .4s ease, max-height .4s ease, padding .4s ease; max-height: 80px; }
+    #status-bar.status-weg { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; }
+
     /* ── Export Fortschritt */
     #export-fortschritt {
       display: none;
@@ -1010,14 +1026,31 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
     /* ── Responsive ──────────────────────────────────────── */
     @media (max-width: 600px) {
-      header { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 10px; }
-      header h1 { font-size: 1rem; }
+      /* V2 (Ein-Zeilen-Kopf): Titeltext und Name weichen, der gruene
+         Punkt am Zahnrad heisst "angemeldet". Kopf bleibt beim Scrollen oben. */
+      header { flex-wrap: nowrap; height: 52px; padding: 8px 12px; gap: 8px;
+               position: sticky; top: 0; z-index: 95; }
+      header h1 { font-size: 1.15rem; flex: 0 0 auto; }
+      #titel-text { display: none; }
+      #nutzer-name, #nutzer-bild { display: none !important; }
       #suchfeld { max-width: 100%; }
       #galerie { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
       #galerie-bereich { padding: 12px; }
       /* Z1: Zahnrad nur hier – es sitzt in #nutzer-info und
          erscheint damit automatisch erst nach dem Anmelden. */
-      #einstellungen-btn { display: inline-flex; }
+      #einstellungen-btn { display: inline-flex; position: relative; }
+      #einstellungen-btn::after {
+        content: ""; position: absolute; top: -3px; right: -3px;
+        width: 9px; height: 9px; border-radius: 50%;
+        background: #34d16d; border: 1.5px solid #1a73e8;
+      }
+      /* V2: Werkzeugzeile klebt unterm Kopf und weicht beim Runterscrollen;
+         beim kleinsten Hochwischen ist sie wieder da (Scroll-Horcher unten). */
+      #ergebnis-leiste { top: 52px; display: flex; align-items: center;
+        flex-wrap: wrap; gap: 6px; transition: transform .25s ease; }
+      #ergebnis-leiste.leiste-weg { transform: translateY(-160%); }
+      #ergebnis-info { font-size: .74rem; line-height: 1.2; }
+      #ergebnis-leiste > .sort-btn { flex: 1 1 0; text-align: center; padding: 7px 4px; white-space: nowrap; }
     }
   </style>
 </head>
@@ -1076,7 +1109,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
      ════════════════════════════════════════════════════════ -->
 
 <header>
-  <h1>🏢 HV Bild-Suche</h1>
+  <h1>🏢<span id="titel-text"> HV Bild-Suche</span></h1>
   <input type="search" id="suchfeld" placeholder="Straße, Ort oder Stichwort eingeben …" disabled>
 
   <button id="login-btn">Mit Google anmelden</button>
@@ -1084,7 +1117,6 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     <img id="nutzer-bild" src="" alt="" style="display:none">
     <span id="nutzer-name"></span>
     <button id="logout-btn">Abmelden</button>
-    <button id="reset-btn" title="Alle Filter zurücksetzen" aria-label="Alle Filter zurücksetzen">↺</button>
     <button id="einstellungen-btn" title="Einstellungen" aria-label="Einstellungen">⚙️</button>
   </div>
 </header>
@@ -1126,8 +1158,13 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     <button class="sort-btn" id="suche-ordner-btn" title="Nur im Ordnernamen suchen – die aus dem GPS abgeleiteten Adressen bleiben dann außen vor">🔎 Nur Ordnername</button>
     <button class="sort-btn" id="filter-gps-btn" title="Nur Bilder, die GPS-Koordinaten haben">📍 Mit GPS</button>
     <button class="sort-btn" id="filter-pfad-btn" title="Nur Bilder OHNE GPS – bei denen die Adresse aus dem Ordnernamen stammt">🚫 Ohne GPS</button>
+    <button class="sort-btn" id="filter-360-btn" title="Nur 360-Grad-Rundumbilder zeigen">🌐 Nur 360°</button>
+    <select class="sort-btn" id="jahr-select" title="Nach Jahr filtern – zählt Aufnahmedatum UND Jahreszahl im Ordnernamen">
+      <option value="">📅 Alle Jahre</option>
+    </select>
     <button class="sort-btn" id="aktualisieren-btn" title="Daten neu aus Google Sheets laden">🔄 Aktualisieren</button>
     <span id="cache-info" style="font-size:11px;color:#888;margin-left:4px;"></span>
+    <div id="filter-marken"></div>
   </div>
   <div id="ordner-bereich">
     <div id="ordner-brotkrumen"></div>
@@ -1289,9 +1326,16 @@ const modalLinkDrive  = document.getElementById("modal-link-drive");
 const modalKopieren   = document.getElementById("modal-link-kopieren");
 
 // ── Hilfsfunktionen ──────────────────────────────────────────
+let _statusTimer = null;
 function setStatus(text, typ) {
   statusBar.textContent = text;
   statusBar.className = typ || "";
+  // V2: Erfolgsmeldungen (✓ …) blenden sich nach 5 s von selbst aus -
+  // Fehler und Ladehinweise bleiben stehen.
+  clearTimeout(_statusTimer);
+  if (String(text).startsWith("✓")) {
+    _statusTimer = setTimeout(() => statusBar.classList.add("status-weg"), 5000);
+  }
 }
 
 function zeilenObjekt(row) {
@@ -1695,6 +1739,7 @@ async function sheetLaden(erzwingen = false) {
       alleZeilen = cached.zeilen;
       setStatus(`✓ ${alleZeilen.length.toLocaleString("de")} Bilder (aus Cache) — Suchfeld aktiv.`);
       cacheInfoAnzeigen(cached.ts);
+      jahreAufbauen();   // V2: Jahresfilter-Liste aus den Daten füllen
       suchfeld.disabled = false;
       suchfeld.focus();
       galerieBereich.style.display = "block";
@@ -1745,6 +1790,7 @@ async function sheetLaden(erzwingen = false) {
   // Cache speichern — IndexedDB für Zeilendaten
   await HvDataCache.speichern(alleZeilen);
   cacheInfoAnzeigen(Date.now());
+  jahreAufbauen();   // V2: Jahresfilter-Liste aus den Daten füllen
 
   setStatus(`✓ ${alleZeilen.length.toLocaleString("de")} Bilder geladen — Suchfeld aktiv.`);
   suchfeld.disabled = false;
@@ -2157,12 +2203,9 @@ function galerieAnzeigen(zeilen) {
 
   keineErgebnisse.style.display = "none";
 
-  if (zeilen.length > zeigeMax) {
-    ergebnisInfo.textContent =
-      `${zeilen.length.toLocaleString("de")} Ergebnisse – ${zeigeMax.toLocaleString("de")} angezeigt.`;
-  } else {
-    ergebnisInfo.textContent = `${zeilen.length.toLocaleString("de")} Bild${zeilen.length !== 1 ? "er" : ""}`;
-  }
+  // V2: kompakt - wie viele davon gerade angezeigt werden, sagt sowieso
+  // der "Weitere anzeigen"-Knopf am Ende der Galerie.
+  ergebnisInfo.textContent = `${zeilen.length.toLocaleString("de")} Bild${zeilen.length !== 1 ? "er" : ""}`;
 
   const fragment = document.createDocumentFragment();
 
@@ -2523,9 +2566,34 @@ function suchbereichUmschalten() {
   anzeigeLimit = 200;
   if (suchfeld.value.trim().length >= 3) filterAnwenden();
   else sortiertAnzeigen(aktiveSortierung);
+  filterMarkenRendern();
 }
 
 let aktiverGeoFilter = null; // 'gps' | 'pfad' | null
+let nur360     = false;      // V2: nur 360-Grad-Bilder (Spalte M)
+let jahrFilter = "";         // V2: "" = alle Jahre, sonst z. B. "2024"
+
+// V2: Alle Zusatzfilter an EINER Stelle - vorher stand der Geo-Block
+// dreimal identisch im Code (Galerie, Ordner-Kacheln, Ordner-Trefferliste).
+function zusatzFilter(basis) {
+  if (aktiverGeoFilter === 'gps') {
+    basis = basis.filter(r => { const o = zeilenObjekt(r); return o.lat && o.lon; });
+  } else if (aktiverGeoFilter === 'pfad') {
+    basis = basis.filter(r => { const o = zeilenObjekt(r); return !o.lat || !o.lon; });
+  }
+  if (nur360) {
+    basis = basis.filter(r => (r[COL.dreisechzig] || "").trim() === "360");
+  }
+  if (jahrFilter) {
+    // Zaehlt doppelt: Aufnahmejahr ODER Jahreszahl im Ordnernamen -
+    // die Ablage hat viele Jahres-Ordner wie "2023 Dachwartungen".
+    const re = new RegExp("(^|[^0-9])" + jahrFilter + "([^0-9]|$)");
+    basis = basis.filter(r =>
+      String(r[COL.datum] || "").endsWith("." + jahrFilter) ||
+      re.test(String(r[COL.pfad] || "")));
+  }
+  return basis;
+}
 
 function geoFilterSetzen(modus) {
   aktiverGeoFilter = (aktiverGeoFilter === modus) ? null : modus; // Klick auf aktiven = deaktivieren
@@ -2534,15 +2602,76 @@ function geoFilterSetzen(modus) {
   anzeigeLimit = 200;
   if (suchfeld.value.trim().length >= 3) filterAnwenden();
   else sortiertAnzeigen(aktiveSortierung);
+  filterMarkenRendern();
+}
+
+// ── V2: 360-Filter, Jahresfilter, Filter-Marken ──────────────
+function filterNeuAnwenden() {
+  anzeigeLimit = 200;
+  if (suchfeld.value.trim().length >= 3) filterAnwenden();
+  else sortiertAnzeigen(aktiveSortierung);
+  filterMarkenRendern();
+}
+
+function filter360Umschalten() {
+  nur360 = !nur360;
+  document.getElementById('filter-360-btn').classList.toggle('aktiv', nur360);
+  filterNeuAnwenden();
+}
+document.getElementById('filter-360-btn').addEventListener('click', filter360Umschalten);
+
+document.getElementById('jahr-select').addEventListener('change', () => {
+  jahrFilter = document.getElementById('jahr-select').value;
+  filterNeuAnwenden();
+});
+
+// Jahresliste aus den Daten: Aufnahmejahre UND Jahreszahlen im Ordnerpfad
+function jahreAufbauen() {
+  const jahre = new Set();
+  alleZeilen.forEach(r => {
+    const t = String(r[COL.datum] || "").split(".");
+    if (t.length === 3 && /^20[0-4][0-9]$/.test(t[2])) jahre.add(t[2]);
+    String(r[COL.pfad] || "").split(/[^0-9]+/).forEach(x => {
+      if (/^20[0-4][0-9]$/.test(x)) jahre.add(x);
+    });
+  });
+  const sel = document.getElementById('jahr-select');
+  if (!sel) return;
+  const merken = jahrFilter;
+  sel.innerHTML = '<option value="">📅 Alle Jahre</option>' +
+    [...jahre].sort().reverse().map(j => '<option value="' + j + '">📅 ' + j + '</option>').join("");
+  sel.value = (merken && jahre.has(merken)) ? merken : "";
+  if (sel.value !== merken) jahrFilter = sel.value;
+}
+
+// Marken-Zeile: eine Marke je aktivem Filter, Tipp schaltet ab. Die Marke
+// "Alle Filter aus" uebernimmt die Aufgabe des frueheren ↺-Knopfs im Kopf.
+function filterMarkenRendern() {
+  const box = document.getElementById('filter-marken');
+  if (!box) return;
+  box.innerHTML = "";
+  const marke = (text, aktion, extra) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fmarke' + (extra ? ' ' + extra : '');
+    b.textContent = text;
+    b.addEventListener('click', aktion);
+    box.appendChild(b);
+  };
+  if (nurOrdnerSuche)              marke('🔎 Nur Ordnername ✕', suchbereichUmschalten);
+  if (aktiverGeoFilter === 'gps')  marke('📍 Mit GPS ✕', () => geoFilterSetzen('gps'));
+  if (aktiverGeoFilter === 'pfad') marke('🚫 Ohne GPS ✕', () => geoFilterSetzen('pfad'));
+  if (nur360)                      marke('🌐 Nur 360° ✕', filter360Umschalten);
+  if (jahrFilter)                  marke('📅 ' + jahrFilter + ' ✕', () => {
+    const s = document.getElementById('jahr-select'); if (s) s.value = "";
+    jahrFilter = ""; filterNeuAnwenden();
+  });
+  if (box.children.length)         marke('↺ Alle Filter aus', alleFilterZuruecksetzen, 'alleaus');
 }
 
 function aktiveZeilen() {
   let basis = suchfeld.value.trim() ? gefiltertZeilen : alleZeilen;
-  if (aktiverGeoFilter === 'gps') {
-    basis = basis.filter(r => { const o = zeilenObjekt(r); return o.lat && o.lon; });
-  } else if (aktiverGeoFilter === 'pfad') {
-    basis = basis.filter(r => { const o = zeilenObjekt(r); return !o.lat || !o.lon; });
-  }
+  basis = zusatzFilter(basis);
   // Ordner-Modus: nur Bilder des aktuellen Ordners zeigen
   // (inkl. Unterordner, wenn ordnerInklUnter aktiv)
   if (ordnerModus) {
@@ -2699,11 +2828,7 @@ function ordnerPrefixPasst(teile) {
 // aber OHNE die Ebenen-Einschränkung (wir brauchen den ganzen Teilbaum)
 function ordnerTeilbaumZeilen() {
   let basis = suchfeld.value.trim() ? gefiltertZeilen : alleZeilen;
-  if (aktiverGeoFilter === 'gps') {
-    basis = basis.filter(r => { const o = zeilenObjekt(r); return o.lat && o.lon; });
-  } else if (aktiverGeoFilter === 'pfad') {
-    basis = basis.filter(r => { const o = zeilenObjekt(r); return !o.lat || !o.lon; });
-  }
+  basis = zusatzFilter(basis);
   return basis.filter(r => ordnerPrefixPasst(pfadTeile(r[COL.pfad] || "")));
 }
 
@@ -2731,11 +2856,7 @@ function trefferOrdnerRendern() {
 
   // Suche + Geo-Filter berücksichtigen, aber OHNE Ebenen-Einschränkung
   let basis = gefiltertZeilen;
-  if (aktiverGeoFilter === 'gps') {
-    basis = basis.filter(r => { const o = zeilenObjekt(r); return o.lat && o.lon; });
-  } else if (aktiverGeoFilter === 'pfad') {
-    basis = basis.filter(r => { const o = zeilenObjekt(r); return !o.lat || !o.lon; });
-  }
+  basis = zusatzFilter(basis);
 
   const zaehler = new Map();   // vollständiger Ordnerpfad → Anzahl Treffer
   basis.forEach(r => {
@@ -2986,6 +3107,8 @@ const _ZAHNRAD_TEILE = [
   { id: "sort-reset",        gruppe: "sortierung" },
   { id: "filter-gps-btn",    gruppe: "filter"     },
   { id: "filter-pfad-btn",   gruppe: "filter"     },
+  { id: "filter-360-btn",    gruppe: "filter"     },
+  { id: "jahr-select",       gruppe: "filter"     },
   { id: "aktualisieren-btn", gruppe: "daten"      },
   { id: "cache-info",        gruppe: "daten"      },
   { id: "logout-btn",        gruppe: "konto"      },
@@ -3059,6 +3182,20 @@ window.addEventListener("resize", () => {
 
 zahnradUmbauen();
 
+// ── V2: Werkzeugzeile weicht am Handy beim Runterscrollen ────
+// Beim kleinsten Hochwischen ist sie sofort wieder da; die blaue
+// Suchzeile bleibt immer oben (header ist am Handy sticky).
+let _scrollYalt = 0;
+window.addEventListener("scroll", () => {
+  if (!_MOBIL_MQ.matches) return;
+  const leiste = document.getElementById("ergebnis-leiste");
+  if (!leiste) return;
+  const y = window.scrollY;
+  if (y > _scrollYalt + 6 && y > 140) leiste.classList.add("leiste-weg");
+  else if (y < _scrollYalt - 6 || y <= 140) leiste.classList.remove("leiste-weg");
+  _scrollYalt = y;
+}, { passive: true });
+
 // ── R1: Alle Filter zurücksetzen (23.07.2026) ────────────────
 // Wunsch Frank: EIN Knopf statt sieben einzelne Schalter – und
 // ausdrücklich oben in der Leiste, nicht im Zahnrad versteckt.
@@ -3076,6 +3213,13 @@ function alleFilterZuruecksetzen() {
   aktiverGeoFilter = null;
   document.getElementById("filter-gps-btn").classList.remove("aktiv");
   document.getElementById("filter-pfad-btn").classList.remove("aktiv");
+
+  // 2b. V2: 360- und Jahresfilter
+  nur360 = false;
+  document.getElementById("filter-360-btn").classList.remove("aktiv");
+  jahrFilter = "";
+  const _jsel = document.getElementById("jahr-select");
+  if (_jsel) _jsel.value = "";
 
   // 3. Suchbereich – gemerkter Schalter, muss auch im Speicher weg
   nurOrdnerSuche = false;
@@ -3097,6 +3241,7 @@ function alleFilterZuruecksetzen() {
   sortiertAnzeigen("neu");
 
   window.scrollTo({ top: 0 });
+  filterMarkenRendern();
   setStatus("↺ Alle Filter zurückgesetzt.");
   setTimeout(function() {
     if (alleZeilen.length) {
@@ -3105,7 +3250,8 @@ function alleFilterZuruecksetzen() {
   }, 2500);
 }
 
-document.getElementById("reset-btn").addEventListener("click", alleFilterZuruecksetzen);
+// V2: Der ↺-Knopf im Kopf ist raus - seine Aufgabe hat die Marke
+// "↺ Alle Filter aus" in der Filter-Marken-Zeile uebernommen.
 
 // ── Z3: Zurück-Knopf des Handys (23.07.2026) ─────────────────
 // Bisher verliess ein Druck auf "Zurück" die App komplett, weil sie

@@ -1178,7 +1178,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version">HV Bild-Suche &middot; v24</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v31</div>
   </div>
 </div>
 
@@ -3506,6 +3506,17 @@ document.getElementById("modal-btn-360").addEventListener("click", async () => {
     pannContainer.innerHTML = `<div style="color:#f66;text-align:center;padding:30px">Fehler beim Laden: ` + e.message + `</div>`;
   }
 });
+
+// Versionszeile im Zahnrad-Menue automatisch aus der sw.js lesen - dort wird
+// die Nummer wirklich gepflegt. Die feste Textzeile hier stand seit v24 still
+// und zeigte eine falsche Version an. Kein Cache-Buster noetig: Bei jedem
+// Versionswechsel leert der Service Worker seinen Cache, der erste Abruf holt
+// die frische Datei.
+fetch('./sw.js').then(r => r.text()).then(t => {
+  const m = t.match(/hv-bild-v(\d+)/);
+  const el = document.getElementById('eins-version');
+  if (m && el) el.textContent = 'HV Bild-Suche · v' + m[1];
+}).catch(() => {});
 
 </script>
 <!-- JSZip - fest eingebaut 11.08.2026 (v26). Kam vorher von einem fremden Server. -->

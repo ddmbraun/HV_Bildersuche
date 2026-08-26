@@ -4,7 +4,7 @@
 //      von fremden Servern geholt.
 // Drive-API-Daten werden NICHT gecacht (brauchen Auth-Token)
 
-const CACHE_NAME = 'hv-bild-v26';  // Aenderungsnotizen bewusst NICHT hier - diese Datei wird oeffentlich ausgeliefert.
+const CACHE_NAME = 'hv-bild-v27';  // Aenderungsnotizen bewusst NICHT hier - diese Datei wird oeffentlich ausgeliefert.
 const PRECACHE = [
   './',
   './index.html',

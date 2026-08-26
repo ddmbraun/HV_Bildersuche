@@ -3386,10 +3386,6 @@ document.getElementById("modal-btn-360").addEventListener("click", async () => {
   if (!aktivesZeilenObj || !aktivesZeilenObj.datei_id) return;
   const obj = aktivesZeilenObj;
 
-  // C8: vorhandene Blob-URL aus Modal retten bevor modalSchliessen() sie revoked
-  const vorhandenerBlob = modalBlobUrl ? await (await fetch(modalBlobUrl)).blob().catch(() => null) : null;
-  modalBlobUrl = null; // verhindert Revoking in modalSchliessen()
-
   // Modal schließen, Overlay öffnen
   modalSchliessen();
   pannOverlay.classList.add("aktiv");
@@ -3398,16 +3394,13 @@ document.getElementById("modal-btn-360").addEventListener("click", async () => {
   pannTitel.textContent = (obj.adresse || obj.ordnerName || obj.strasse || "360°-Ansicht");
 
   try {
-    // C8: Blob aus Modal wiederverwenden wenn vorhanden, sonst neu laden
-    let blob;
-    if (vorhandenerBlob) {
-      blob = vorhandenerBlob;
-    } else {
-      // Drive API v3 mit Bearer-Token → kein CORS-Problem
-      const resp = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${obj.datei_id}?alt=media`);
-      if (!resp.ok) throw new Error("HTTP " + resp.status);
-      blob = await resp.blob();
-    }
+    // v28: IMMER das Original laden. Das Modal haelt nur die 1600px-Fassung
+    // (ladeAlsBlobUrl) - als 360°-Kugel aufgespannt wirkt die matschig. Die
+    // fruehere C8-Wiederverwendung des Modal-Blobs ist deshalb raus.
+    // Drive API v3 mit Bearer-Token → kein CORS-Problem
+    const resp = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${obj.datei_id}?alt=media`);
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    let blob = await resp.blob();
 
     // Ungestitchte Insta360-Rohbilder (Doppel-Fischauge) erkennen und abfangen
     try {

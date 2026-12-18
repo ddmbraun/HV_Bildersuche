@@ -1235,7 +1235,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v34</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v35</div>
   </div>
 </div>
 
@@ -1749,7 +1749,91 @@ function cacheInfoAnzeigen(ts) {
 }
 
 // ── Sheet-Daten laden ────────────────────────────────────────
-async function sheetLaden(erzwingen = false) {
+// Grundsatz: erst vollständig laden, dann tauschen. Solange ein Bestand da
+// ist, bleibt er sichtbar und durchsuchbar – auch wenn das Laden scheitert.
+const NACHSEHEN_NACH_MS  = 60 * 60 * 1000;  // ab diesem Alter wird im Hintergrund nachgesehen
+const NACHSEHEN_PAUSE_MS = 5 * 60 * 1000;   // Mindestabstand zwischen zwei stillen Versuchen
+let _bestandTs      = 0;      // Zeitpunkt des Bestands, der gerade angezeigt wird
+let _sheetLaedt     = false;  // es läuft bereits ein Ladevorgang
+let _stillVersuchTs = 0;      // letzter stiller Versuch
+let _neuaufbauOffen = false;  // neue Daten sind da, die Anzeige wartet noch
+
+// Holt alle Zeilen der Tabelle in eine EIGENE Liste. Wirft bei jedem Fehler –
+// der Aufrufer entscheidet, was dann mit dem bisherigen Bestand geschieht.
+async function sheetZeilenHolen(fortschritt) {
+  const BATCH = 5000; // Zeilen pro Abfrage
+  let startZeile = 2; // Überschrift in Zeile 1 überspringen
+  let zeilenNeu = [];
+  while (true) {
+    if (fortschritt) fortschritt(zeilenNeu.length);
+    const bereich = `${SHEET_NAME}!A${startZeile}:M${startZeile + BATCH - 1}`;
+    // Direkte Sheets API via fetch (kein gapi nötig → keine COOP-Fehler)
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(bereich)}`;
+    const r = await fetchMitAuth(url);  // M6: 401 → Token-Refresh + Retry
+    if (!r.ok) {
+      let grund = r.statusText;
+      try { grund = (await r.json()).error?.message || grund; } catch(e) {}
+      throw new Error(`HTTP ${r.status}: ${grund}`);
+    }
+    const data = await r.json();
+    const zeilen = data.values || [];
+    if (zeilen.length === 0) break;
+    zeilenNeu = zeilenNeu.concat(zeilen);
+    if (zeilen.length < BATCH) break;
+    startZeile += BATCH;
+  }
+  return zeilenNeu;
+}
+
+// true, wenn beide Bestände Zeile für Zeile denselben Inhalt haben.
+function bestandGleich(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i];
+    if (x.length !== y.length) return false;
+    for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
+  }
+  return true;
+}
+
+// Ist gerade ein Bild groß geöffnet oder eine Auswahl in Arbeit? Dann wird
+// die Galerie nicht unter den Händen neu aufgebaut.
+function anzeigeBeschaeftigt() {
+  const offen = id => {
+    const e = document.getElementById(id);
+    return !!e && e.classList.contains("aktiv");
+  };
+  return offen("modal-overlay") || offen("pann-overlay") ||
+         (auswahlModus && ausgewaehlteIds.size > 0);
+}
+
+// Baut Jahresfilter und Galerie aus alleZeilen neu auf – mit der laufenden
+// Suche, derselben Menge geladener Kacheln und derselben Scroll-Stelle.
+function anzeigeNeuAufbauen() {
+  const limitVorher = anzeigeLimit;
+  const yVorher = window.scrollY;
+  jahreAufbauen();
+  if (suchfeld.value.trim()) filterAnwenden(); else sortiertAnzeigen(aktiveSortierung);
+  if (limitVorher > anzeigeLimit) {
+    anzeigeLimit = limitVorher;
+    sortiertAnzeigen(aktiveSortierung);
+  }
+  if (yVorher > 0) window.scrollTo(0, yVorher);
+}
+
+// Holt einen aufgeschobenen Neuaufbau nach, sobald nichts mehr offen ist.
+function neuaufbauWennFrei() {
+  if (!_neuaufbauOffen || anzeigeBeschaeftigt()) return;
+  _neuaufbauOffen = false;
+  anzeigeNeuAufbauen();
+}
+
+// erzwingen = false: zuerst der gespeicherte Bestand (sofort da), bei Alter
+//                    über NACHSEHEN_NACH_MS danach still aus der Tabelle.
+// erzwingen = true:  aus der Tabelle laden.
+// still = true:      ohne Ladeanzeige; ein Fehlschlag bleibt unsichtbar,
+//                    weil der bisherige Bestand weiter gilt.
+async function sheetLaden(erzwingen = false, still = false) {
   loginScreen.style.display    = "none";
 
   // Cache prüfen — IndexedDB (HvDataCache) statt localStorage.zeilen
@@ -1757,6 +1841,7 @@ async function sheetLaden(erzwingen = false) {
     const cached = await HvDataCache.laden();
     if (cached && cached.zeilen && cached.zeilen.length > 0) {
       alleZeilen = cached.zeilen;
+      _bestandTs = cached.ts || 0;
       setStatus(`✓ ${alleZeilen.length.toLocaleString("de")} Bilder (aus Cache) — Suchfeld aktiv.`);
       cacheInfoAnzeigen(cached.ts);
       jahreAufbauen();   // V2: Jahresfilter-Liste aus den Daten füllen
@@ -1765,60 +1850,92 @@ async function sheetLaden(erzwingen = false) {
       galerieBereich.style.display = "block";
       // A1: aktive Suche nach Cache-Load neu anwenden
       if (suchfeld.value.trim()) filterAnwenden(); else sortiertAnzeigen(aktiveSortierung);
-      // Hintergrund-Refresh wenn Cache > 24h alt
-      const cacheAlterH = (Date.now() - cached.ts) / 3600000;
-      if (cacheAlterH > 24) {
-        setTimeout(() => sheetLaden(true), 3000); // nach 3 Sek. still aktualisieren
+      if (Date.now() - _bestandTs > NACHSEHEN_NACH_MS) {
+        setTimeout(() => sheetLaden(true, true), 3000); // nach 3 Sek. still nachsehen
       }
       return;
     }
   }
 
-  galerieBereich.style.display = "none";
-  const BATCH = 5000; // Zeilen pro Abfrage
-  let startZeile = 2; // Überschrift in Zeile 1 überspringen
-  let gesamtGeladen = 0;
-  alleZeilen = [];
+  if (_sheetLaedt) return;
+  _sheetLaedt = true;
+  const hatBestand = alleZeilen.length > 0;
+  if (still) _stillVersuchTs = Date.now();
+  // Nur beim allerersten Laden gibt es noch nichts zu zeigen.
+  if (!hatBestand) galerieBereich.style.display = "none";
 
-  while (true) {
-    const bereich = `${SHEET_NAME}!A${startZeile}:M${startZeile + BATCH - 1}`;
-    setStatus(`Lade Daten … (${gesamtGeladen.toLocaleString("de")} geladen)`, "laden");
-
-    // Spinner zeigen
-    const spinner = document.createElement("span");
-    spinner.className = "spinner";
-    statusBar.prepend(spinner);
-
+  try {
+    let zeilenNeu;
     try {
-      // Direkte Sheets API via fetch (kein gapi nötig → keine COOP-Fehler)
-      const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${encodeURIComponent(bereich)}`;
-      const r = await fetchMitAuth(url);  // M6: 401 → Token-Refresh + Retry
-      if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.json()).error?.message || r.statusText}`);
-      const data = await r.json();
-      const zeilen = data.values || [];
-      if (zeilen.length === 0) break;
-      alleZeilen = alleZeilen.concat(zeilen);
-      gesamtGeladen += zeilen.length;
-      if (zeilen.length < BATCH) break;
-      startZeile += BATCH;
+      zeilenNeu = await sheetZeilenHolen(still ? null : n => {
+        setStatus(`Lade Daten … (${n.toLocaleString("de")} geladen)`, "laden");
+        const spinner = document.createElement("span");
+        spinner.className = "spinner";
+        statusBar.prepend(spinner);
+      });
+      // Eine leere Antwort ersetzt niemals einen vorhandenen Bestand.
+      if (hatBestand && zeilenNeu.length === 0) throw new Error("Die Tabelle lieferte keine Zeilen.");
     } catch (err) {
-      setStatus("Fehler beim Laden: " + err.message, "fehler");
+      if (!hatBestand) {
+        setStatus("Fehler beim Laden: " + err.message, "fehler");
+      } else if (!still) {
+        const d = new Date(_bestandTs || Date.now());
+        setStatus(`Aktualisieren hat nicht geklappt (${err.message}) — es gilt weiter der Stand vom ` +
+                  `${d.toLocaleDateString("de")} ${d.toLocaleTimeString("de", {hour:"2-digit",minute:"2-digit"})}.`, "fehler");
+      }
       return;
     }
+
+    const anzahlVorher = alleZeilen.length;
+    const geaendert = !hatBestand || !bestandGleich(alleZeilen, zeilenNeu);
+    alleZeilen = zeilenNeu;
+
+    // Cache speichern — IndexedDB für Zeilendaten
+    await HvDataCache.speichern(alleZeilen);
+    _bestandTs = Date.now();
+    cacheInfoAnzeigen(_bestandTs);
+    const gesamt = alleZeilen.length.toLocaleString("de");
+
+    if (!hatBestand) {
+      jahreAufbauen();   // V2: Jahresfilter-Liste aus den Daten füllen
+      setStatus(`✓ ${gesamt} Bilder geladen — Suchfeld aktiv.`);
+      suchfeld.disabled = false;
+      suchfeld.focus();
+      galerieBereich.style.display = "block";
+      if (suchfeld.value.trim()) filterAnwenden(); else sortiertAnzeigen(aktiveSortierung);
+      return;
+    }
+
+    if (!geaendert) {
+      if (!still) setStatus(`✓ Keine neuen Fotos — ${gesamt} Bilder.`);
+      return;
+    }
+
+    const mehr = alleZeilen.length - anzahlVorher;
+    const was = mehr > 0
+      ? `${mehr.toLocaleString("de")} neue${mehr === 1 ? "s Foto" : " Fotos"}`
+      : "Bestand aktualisiert";
+    if (anzeigeBeschaeftigt()) {
+      _neuaufbauOffen = true;
+      setStatus(`✓ ${was} — erscheint in der Übersicht, sobald du hier fertig bist.`);
+    } else {
+      setStatus(`✓ ${was} — ${gesamt} Bilder.`);
+      anzeigeNeuAufbauen();
+    }
+  } finally {
+    _sheetLaedt = false;
   }
-
-  // Cache speichern — IndexedDB für Zeilendaten
-  await HvDataCache.speichern(alleZeilen);
-  cacheInfoAnzeigen(Date.now());
-  jahreAufbauen();   // V2: Jahresfilter-Liste aus den Daten füllen
-
-  setStatus(`✓ ${alleZeilen.length.toLocaleString("de")} Bilder geladen — Suchfeld aktiv.`);
-  suchfeld.disabled = false;
-  suchfeld.focus();
-  galerieBereich.style.display = "block";
-  // A1: aktive Suche nach Hintergrund-Refresh neu anwenden (sonst zeigt gefiltertZeilen veraltete Daten)
-  if (suchfeld.value.trim()) filterAnwenden(); else sortiertAnzeigen(aktiveSortierung);
 }
+
+// Bleibt die App lange offen, sieht sie beim Zurückkehren zum Fenster nach.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  if (!alleZeilen.length || !accessToken) return;
+  const jetzt = Date.now();
+  if (jetzt - _bestandTs < NACHSEHEN_NACH_MS) return;
+  if (jetzt - _stillVersuchTs < NACHSEHEN_PAUSE_MS) return;
+  sheetLaden(true, true);
+});
 
 // ── Thumbnail lazy-load via Drive API ───────────────────────
 const thumbCache = {};   // fileId → thumbnailLink URL
@@ -2484,6 +2601,7 @@ function modalSchliessen() {
   modalBild.onerror = null;
   modalBild.src = "";
   if (modalBlobUrl) { URL.revokeObjectURL(modalBlobUrl); modalBlobUrl = null; }  // M4
+  neuaufbauWennFrei();
 }
 
 document.getElementById("modal-close").addEventListener("click", modalSchliessen);
@@ -3417,6 +3535,7 @@ function auswahlAktualisieren() {
     auswahlLeiste.classList.add("aktiv");
   } else {
     auswahlLeiste.classList.remove("aktiv");
+    neuaufbauWennFrei();
   }
 }
 
@@ -3428,6 +3547,7 @@ function auswahlModusToggle() {
     ausgewaehlteIds.clear();
     document.querySelectorAll(".karte.ausgewaehlt").forEach(k => k.classList.remove("ausgewaehlt"));
     auswahlLeiste.classList.remove("aktiv");
+    neuaufbauWennFrei();
   }
 }
 
@@ -3621,6 +3741,7 @@ function pannSchliessen() {
   pannContainer.innerHTML = "";
   const s = document.getElementById("pann-scharf");
   if (s) { s.style.display = "none"; s.onclick = null; }
+  neuaufbauWennFrei();
 }
 document.getElementById("pann-close").addEventListener("click", pannSchliessen);
 

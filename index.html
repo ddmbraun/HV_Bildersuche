@@ -876,6 +876,10 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       transition: background .12s;
     }
     .to-zeile:hover { background: var(--grau2); }
+    /* v36: Ordner mit passendem Namen – oben, blau abgesetzt */
+    .to-namen { border-left: 4px solid var(--blau); }
+    .to-namen .to-name { font-weight: 600; color: var(--blau2); }
+    .to-kopf.to-zweiter { margin-top: 16px; }
     .to-pfad { flex: 1; min-width: 0; }
     .to-eltern { color: var(--text2); font-size: .8rem; }
     .to-name { font-weight: 500; }
@@ -1235,7 +1239,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v35</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v36</div>
   </div>
 </div>
 
@@ -2912,23 +2916,17 @@ function normalisiereStr(t) {
     .trim();
 }
 
-function filterAnwenden() {
-  const q = normalisiereStr(suchfeld.value.trim().toLowerCase());
-  // A4: Mindestlänge 3 Zeichen – darunter alle Bilder anzeigen
-  if (q.length < 3) {
-    gefiltertZeilen = [];
-    anzeigeLimit = 200;
-    sortiertAnzeigen(aktiveSortierung);
-    return;
-  }
+// v36: Suchbegriffe aus dem Suchfeld – gemeinsam für die Bildsuche und die
+// Ordnersuche, damit beide dieselben Wörter gleich verstehen.
+function suchBegriffe(eingabe) {
+  const q = normalisiereStr(String(eingabe || "").trim().toLowerCase());
+  // A4: Mindestlänge 3 Zeichen – darunter keine Suche (alle Bilder anzeigen)
+  if (q.length < 3) return [];
   // A2: Stoppwörter herausfiltern
-  const begriffe = q.split(/\s+/).filter(b => b.length > 0 && !STOPPWOERTER.has(b));
-  if (begriffe.length === 0) {
-    gefiltertZeilen = [];
-    anzeigeLimit = 200;
-    sortiertAnzeigen(aktiveSortierung);
-    return;
-  }
+  return q.split(/\s+/).filter(b => b.length > 0 && !STOPPWOERTER.has(b));
+}
+
+function suchPrueferBauen(begriffe) {
   // ── A6 (23.07.2026): Zahlen als ZAHL suchen, nicht als Zeichenfolge ──
   // Befund Frank: Suche "<kunde> <strasse> 13" brachte auch Bilder,
   // bei denen die 13 gar keine Hausnummer war. Zwei Ursachen:
@@ -2942,7 +2940,7 @@ function filterAnwenden() {
   // (vierstelliges Jahr oder etwas mit Punkt, z. B. "2015", "19.02.15").
   // Die Prüfer werden EINMAL pro Suche gebaut, nicht pro Zeile –
   // sonst entstünden bei 19.000 Zeilen ebenso viele RegExp-Objekte.
-  const pruefer = begriffe.map(b => {
+  return begriffe.map(b => {
     if (/^\d+$/.test(b)) {
       // "13" findet "Weg 13", "11-13" und "Weg_13_WHG",
       // aber NICHT "2013", "113" oder "1300"
@@ -2966,6 +2964,17 @@ function filterAnwenden() {
     }
     return { passt: t => t.includes(b), imDatum: b.includes('.') };
   });
+}
+
+function filterAnwenden() {
+  const begriffe = suchBegriffe(suchfeld.value);
+  if (begriffe.length === 0) {
+    gefiltertZeilen = [];
+    anzeigeLimit = 200;
+    sortiertAnzeigen(aktiveSortierung);
+    return;
+  }
+  const pruefer = suchPrueferBauen(begriffe);
 
   gefiltertZeilen = alleZeilen.filter(row => {
     const obj = zeilenObjekt(row);
@@ -3039,6 +3048,63 @@ function ordnerTeilbaumZeilen() {
 // bei aktiver Suche ohnehin nur eine Zwischenstation wären.
 const TREFFER_ORDNER_MAX = 80;
 
+// ── v36: Ordner mit passendem NAMEN (Wunsch Frank 20.12.2026) ──
+// „Verwaltung Ort“ soll direkt den Ordner Verwaltung › Ort bringen – und
+// nicht jeden Unterordner darunter. Ein Tipp öffnet den Ordner, man sieht
+// nur die nächste Ebene und tippt sich weiter (Dachart → Straßen …).
+// Regel: Jedes Suchwort muss in einem Ordnernamen des Pfads stehen (bis
+// einschließlich dieses Ordners). Gezeigt wird nur der OBERSTE solche
+// Ordner: sein Elternordner enthält noch nicht alle Wörter. Gezählt werden
+// alle Bilder darin, auch in Unterordnern. Die Adressspalten zählen hier
+// nicht – nur die Ordnernamen.
+const NAMENS_ORDNER_MAX = 30;
+
+function passendeOrdnerFinden(eingabe, zeilen) {
+  const begriffe = suchBegriffe(eingabe);
+  if (begriffe.length === 0) return [];
+  const pruefer = suchPrueferBauen(begriffe);
+
+  // 1) Bilder je vollständigem Pfad zählen (wenige tausend Pfade statt 20.000 Zeilen)
+  const jePfad = new Map();
+  zeilen.forEach(r => {
+    const pfad = pfadTeile(r[COL.pfad] || "").join("/");
+    if (pfad) jePfad.set(pfad, (jePfad.get(pfad) || 0) + 1);
+  });
+  // 2) Jeder Ordner auf dem Weg dorthin zählt diese Bilder mit
+  const ordner = new Map();   // "A/B/C" → { teile, anzahl }
+  jePfad.forEach((anzahl, pfad) => {
+    const teile = pfad.split("/");
+    for (let i = 1; i <= teile.length; i++) {
+      const schluessel = teile.slice(0, i).join("/");
+      let e = ordner.get(schluessel);
+      if (!e) { e = { teile: teile.slice(0, i), anzahl: 0 }; ordner.set(schluessel, e); }
+      e.anzahl += anzahl;
+    }
+  });
+  // 3) Welche Wörter trifft ein einzelner Ordnername? (je Name nur einmal rechnen)
+  const jeName = new Map();
+  const trifft = name => {
+    let a = jeName.get(name);
+    if (!a) {
+      const t = normalisiereStr(String(name).toLowerCase());
+      a = pruefer.map(p => p.passt(t));
+      jeName.set(name, a);
+    }
+    return a;
+  };
+  const allePassen = teile => pruefer.every((_, k) => teile.some(s => trifft(s)[k]));
+
+  const ergebnis = [];
+  ordner.forEach(e => {
+    if (!allePassen(e.teile)) return;
+    if (e.teile.length > 1 && allePassen(e.teile.slice(0, -1))) return;  // nur der oberste
+    ergebnis.push(e);
+  });
+  ergebnis.sort((a, b) => a.teile.length - b.teile.length
+    || a.teile.join("/").localeCompare(b.teile.join("/"), "de", { numeric: true }));
+  return ergebnis;
+}
+
 function trefferOrdnerRendern() {
   const box = document.getElementById("treffer-ordner");
   const zeigen = ordnerModus
@@ -3059,32 +3125,58 @@ function trefferOrdnerRendern() {
 
   const alle = [...zaehler.entries()]
     .sort((a, b) => a[0].localeCompare(b[0], "de", { numeric: true }));
-  if (alle.length === 0) { box.style.display = "none"; box.innerHTML = ""; return 0; }
+  // v36: Ordner, deren NAME passt, stehen ganz oben
+  const passende = passendeOrdnerFinden(suchfeld.value, zusatzFilter(alleZeilen));
+  if (alle.length === 0 && passende.length === 0) { box.style.display = "none"; box.innerHTML = ""; return 0; }
+
+  let html = "";
+  if (passende.length > 0) {
+    html += `<div class="to-kopf">📂 Ordner mit passendem Namen – antippen, dann siehst du die Ebene darunter</div>`
+          + `<div class="to-liste">`;
+    passende.slice(0, NAMENS_ORDNER_MAX).forEach(e => {
+      const name   = e.teile[e.teile.length - 1];
+      const eltern = e.teile.slice(0, -1).join(" › ");
+      const pfad   = e.teile.join("/");
+      html += `<button class="to-zeile to-namen" data-pfad="${escHtml(pfad)}" title="${escHtml(pfad)}">`
+            + `<span>📂</span><span class="to-pfad">`
+            + (eltern ? `<span class="to-eltern">${jahrMarkieren(escHtml(eltern))} › </span>` : "")
+            + `<span class="to-name">${jahrMarkieren(escHtml(name))}</span></span>`
+            + `<span class="to-anzahl" title="Bilder in diesem Ordner, auch in den Unterordnern">`
+            + `${e.anzahl.toLocaleString("de")}</span></button>`;
+    });
+    html += `</div>`;
+    if (passende.length > NAMENS_ORDNER_MAX) {
+      html += `<div class="to-mehr">… und ${(passende.length - NAMENS_ORDNER_MAX).toLocaleString("de")} `
+            + `weitere Ordner. Suchbegriff ergänzen, um die Liste zu kürzen.</div>`;
+    }
+  }
 
   const gezeigt = alle.slice(0, TREFFER_ORDNER_MAX);
-  let html = `<div class="to-kopf">📋 ${alle.length.toLocaleString("de")} `
-           + `${alle.length === 1 ? "Ordner enthält" : "Ordner enthalten"} Treffer `
-           + `– im ganzen Bestand gesucht</div><div class="to-liste">`;
-  gezeigt.forEach(([pfad, anzahl]) => {
-    const seg    = pfadTeile(pfad);
-    const name   = seg[seg.length - 1] || pfad;
-    const eltern = seg.slice(0, -1).join(" › ");
-    html += `<button class="to-zeile" data-pfad="${escHtml(pfad)}" title="${escHtml(pfad)}">`
-          + `<span>📂</span><span class="to-pfad">`
-          + (eltern ? `<span class="to-eltern">${jahrMarkieren(escHtml(eltern))} › </span>` : "")
-          + `<span class="to-name">${jahrMarkieren(escHtml(name))}</span></span>`
-          + `<span class="to-anzahl">${anzahl.toLocaleString("de")}</span></button>`;
-  });
-  html += `</div>`;
-  if (alle.length > gezeigt.length) {
-    // Keine stille Kürzung – die Zahl wird genannt (G7-Denkweise)
-    html += `<div class="to-mehr">… und ${(alle.length - gezeigt.length).toLocaleString("de")} `
-          + `weitere Ordner. Suchbegriff ergänzen, um die Liste zu kürzen.</div>`;
+  if (alle.length > 0) {
+    html += `<div class="to-kopf${passende.length > 0 ? " to-zweiter" : ""}">📋 ${alle.length.toLocaleString("de")} `
+          + `${alle.length === 1 ? "Ordner enthält" : "Ordner enthalten"} Treffer `
+          + `– im ganzen Bestand gesucht</div><div class="to-liste">`;
+    gezeigt.forEach(([pfad, anzahl]) => {
+      const seg    = pfadTeile(pfad);
+      const name   = seg[seg.length - 1] || pfad;
+      const eltern = seg.slice(0, -1).join(" › ");
+      html += `<button class="to-zeile" data-pfad="${escHtml(pfad)}" title="${escHtml(pfad)}">`
+            + `<span>📂</span><span class="to-pfad">`
+            + (eltern ? `<span class="to-eltern">${jahrMarkieren(escHtml(eltern))} › </span>` : "")
+            + `<span class="to-name">${jahrMarkieren(escHtml(name))}</span></span>`
+            + `<span class="to-anzahl">${anzahl.toLocaleString("de")}</span></button>`;
+    });
+    html += `</div>`;
+    if (alle.length > gezeigt.length) {
+      // Keine stille Kürzung – die Zahl wird genannt (G7-Denkweise)
+      html += `<div class="to-mehr">… und ${(alle.length - gezeigt.length).toLocaleString("de")} `
+            + `weitere Ordner. Suchbegriff ergänzen, um die Liste zu kürzen.</div>`;
+    }
   }
   box.innerHTML = html;
   box.style.display = "block";
 
-  box.querySelectorAll(".to-zeile").forEach(b => {
+  box.querySelectorAll(".to-zeile:not(.to-namen)").forEach(b => {
     b.addEventListener("click", () => {
       ordnerPfadAktuell = pfadTeile(b.dataset.pfad);   // direkt dorthin springen
       anzeigeLimit = 200;
@@ -3092,7 +3184,20 @@ function trefferOrdnerRendern() {
       window.scrollTo({ top: 0 });
     });
   });
-  return alle.length;
+  // v36: Ordner mit passendem Namen öffnen. Das Suchfeld wird dabei geleert,
+  // sonst zeigte der Ordner nur die Treffer statt ALLER Unterordner.
+  box.querySelectorAll(".to-namen").forEach(b => {
+    b.addEventListener("click", () => {
+      ordnerPfadAktuell = pfadTeile(b.dataset.pfad);
+      clearTimeout(suchTimer);
+      suchfeld.value  = "";
+      gefiltertZeilen = [];
+      anzeigeLimit    = 200;
+      sortiertAnzeigen(aktiveSortierung);
+      window.scrollTo({ top: 0 });
+    });
+  });
+  return alle.length || passende.length;
 }
 
 function ordnerRendern(bilderAnzahl) {

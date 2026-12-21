@@ -1275,7 +1275,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v37</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v38</div>
   </div>
 </div>
 
@@ -1730,9 +1730,9 @@ function nutzerAnzeigen() {
 }
 
 function abmelden() {
-  // M3/G2: UI-Reset und Cache-Löschung laufen SOFORT und unabhängig vom
-  // revoke-Callback (der bei abgelaufenem Token u. U. nie feuert).
-  const token = accessToken;
+  // v38: Meldet nur DIESE App auf DIESEM Gerät ab. Die Freigabe bei Google
+  // bleibt bestehen – andere Apps mit derselben Google-Kennung hängen daran
+  // und wären sonst mit abgemeldet.
 
   // 1. Sitzung im RAM beenden
   accessToken      = null;
@@ -1767,10 +1767,6 @@ function abmelden() {
     indexedDB.deleteDatabase("hv-data-cache-v1");
   } catch(e) {}
 
-  // 4. Token bei Google widerrufen (Best-Effort)
-  if (token) {
-    try { google.accounts.oauth2.revoke(token, function(){}); } catch(e) {}
-  }
   setStatus("Abgemeldet – lokale Daten wurden gelöscht.");
 }
 
@@ -2439,6 +2435,9 @@ function galerieAnzeigen(zeilen) {
     karte.dataset.idx    = i;
     karte.dataset.fileId  = obj.datei_id;
     karte.dataset.vorschau = obj.vorschau || '';
+    // v38: Häkchen nach jedem Neuaufbau wieder setzen – sonst wäre das Bild
+    // gewählt, sähe aber nicht so aus, und ein Tipp würde es abwählen.
+    if (auswahlModus && ausgewaehlteIds.has(obj.datei_id)) karte.classList.add("ausgewaehlt");
 
     karte.innerHTML = `
       <div class="karte-bild-wrapper">
@@ -2502,15 +2501,13 @@ function kurzPfad(pfad) {
 }
 
 // ── Suche ────────────────────────────────────────────────────
-let _filterSofort = false;
 suchfeld.addEventListener("input", () => {
-  if (_filterSofort) { _filterSofort = false; return; }
   clearTimeout(suchTimer);
   suchTimer = setTimeout(filterAnwenden, 280);
 });
 
 suchfeld.addEventListener("keydown", e => {
-  if (e.key === "Enter") { clearTimeout(suchTimer); _filterSofort = true; filterAnwenden(); }
+  if (e.key === "Enter") { clearTimeout(suchTimer); filterAnwenden(); }
 });
 
 // ── Modal ────────────────────────────────────────────────────
@@ -2903,7 +2900,7 @@ function filterMarkenRendern() {
 }
 
 function aktiveZeilen() {
-  let basis = suchfeld.value.trim() ? gefiltertZeilen : alleZeilen;
+  let basis = sucheAktiv() ? gefiltertZeilen : alleZeilen;
   basis = zusatzFilter(basis);
   // Ordner-Modus: nur Bilder des aktuellen Ordners zeigen
   // (inkl. Unterordner, wenn ordnerInklUnter aktiv)
@@ -2940,10 +2937,14 @@ const STOPPWOERTER = new Set(['und','oder','in','an','am','im','der','die','das'
 // (Suchbegriff UND Datenbasis), deshalb passt es immer zusammen.
 // Reihenfolge wichtig: erst str./pl. auflösen (erzeugt "straße"),
 // danach zusammenfassen.
+//
+// v38: "str" gilt auch am ENDE eines Wortes ("Bahnhofstr. 1", "Bahnhofstr 1").
+// Vorher wurde nur das alleinstehende "Str." aufgelöst – "Bahnhofstraße"
+// fand den Ordner "Bahnhofstr. 1" nicht.
 function normalisiereStr(t) {
   return t
-    .replace(/\bstr\.\s*/g, 'straße ')
-    .replace(/\bstr\b/g,    'straße')
+    .replace(/str\.\s*/g, 'straße ')
+    .replace(/str(?=[^a-zäöüß]|$)/g, 'straße')
     .replace(/\bpl\.\s*/g,  'platz ')
     .replace(/\bpl\b/g,     'platz')
     .replace(/ae|ä/g, 'a')
@@ -2956,13 +2957,34 @@ function normalisiereStr(t) {
 // v36: Suchbegriffe aus dem Suchfeld – gemeinsam für die Bildsuche und die
 // Ordnersuche, damit beide dieselben Wörter gleich verstehen.
 function suchBegriffe(eingabe) {
-  const q = normalisiereStr(String(eingabe || "").trim().toLowerCase());
-  // A4: Mindestlänge 3 Zeichen – darunter keine Suche (alle Bilder anzeigen)
-  if (q.length < 3) return [];
+  const roh = String(eingabe || "").trim().toLowerCase();
+  // A4: Mindestlänge 3 Zeichen – darunter keine Suche (alle Bilder anzeigen).
+  // v38: Es reicht, wenn das Getippte ODER die aufgelöste Form lang genug ist
+  // ("Aue" wird kürzer, "pl" steht für "platz").
+  if (roh.length < 3 && normalisiereStr(roh).length < 3) return [];
+  const begriffe = [];
+  roh.split(/\s+/).forEach(wort => {
+    if (nurUngekuerztSuchen(wort)) begriffe.push(wort);
+    else begriffe.push(...normalisiereStr(wort).split(/\s+/));
+  });
   // A2: Stoppwörter herausfiltern
-  return q.split(/\s+/).filter(b => b.length > 0 && !STOPPWOERTER.has(b));
+  return begriffe.filter(b => b.length > 0 && !STOPPWOERTER.has(b));
 }
 
+// v38: Wörter wie "Aue" schrumpfen beim Zusammenfassen auf zwei Buchstaben
+// ("au") und träfen dann jedes "Haus". Sie werden so gesucht, wie sie getippt sind.
+function nurUngekuerztSuchen(wort) {
+  return wort.length >= 3 && normalisiereStr(wort).length < 3;
+}
+
+// v38: Wird gerade wirklich gesucht? Bei weniger als 3 Zeichen oder nur
+// Füllwörtern ("von der") nicht – dann gilt der ganze Bestand.
+function sucheAktiv() {
+  return suchBegriffe(suchfeld.value).length > 0;
+}
+
+// Jeder Prüfer bekommt den zusammengefassten Text und dazu den ungekürzten
+// (nur klein geschrieben).
 function suchPrueferBauen(begriffe) {
   // ── A6 (23.07.2026): Zahlen als ZAHL suchen, nicht als Zeichenfolge ──
   // Befund Frank: Suche "<kunde> <strasse> 13" brachte auch Bilder,
@@ -2999,6 +3021,7 @@ function suchPrueferBauen(begriffe) {
         : new RegExp('(^|[^0-9.])' + b + '(?!\\.\\d)([^0-9]|$)');
       return { passt: t => re.test(t), imDatum: istJahr };
     }
+    if (nurUngekuerztSuchen(b)) return { passt: (t, ungekuerzt) => ungekuerzt.includes(b), imDatum: false };
     return { passt: t => t.includes(b), imDatum: b.includes('.') };
   });
 }
@@ -3017,11 +3040,12 @@ function filterAnwenden() {
     const obj = zeilenObjekt(row);
     // A3: Datenbasis ebenfalls normalisieren für konsistenten Vergleich
     // A7: Bei "Nur Ordnername" zählt ausschließlich Franks eigene Ablage
-    const text  = nurOrdnerSuche
-      ? normalisiereStr(String(obj.pfad || '').toLowerCase())
-      : normalisiereStr([obj.adresse, obj.strasse, obj.hausnummer, obj.plz, obj.ort, obj.pfad, obj.ordnerName].join(' ').toLowerCase());
+    const ungekuerzt = (nurOrdnerSuche
+      ? String(obj.pfad || '')
+      : [obj.adresse, obj.strasse, obj.hausnummer, obj.plz, obj.ort, obj.pfad, obj.ordnerName].join(' ')).toLowerCase();
+    const text  = normalisiereStr(ungekuerzt);
     const datum = nurOrdnerSuche ? '' : String(obj.datum || '').toLowerCase();
-    return pruefer.every(p => p.passt(text) || (p.imDatum && p.passt(datum)));
+    return pruefer.every(p => p.passt(text, ungekuerzt) || (p.imDatum && p.passt(datum)));
   });
   anzeigeLimit = 200;  // G7: neue Suche → Anzeige-Limit zurücksetzen
   sortiertAnzeigen(aktiveSortierung);
@@ -3065,7 +3089,7 @@ function ordnerPrefixPasst(teile) {
 // Basis für die Ordner-Kacheln: Suche + Geo-Filter respektieren,
 // aber OHNE die Ebenen-Einschränkung (wir brauchen den ganzen Teilbaum)
 function ordnerTeilbaumZeilen() {
-  let basis = suchfeld.value.trim() ? gefiltertZeilen : alleZeilen;
+  let basis = sucheAktiv() ? gefiltertZeilen : alleZeilen;
   basis = zusatzFilter(basis);
   return basis.filter(r => ordnerPrefixPasst(pfadTeile(r[COL.pfad] || "")));
 }
@@ -3123,8 +3147,9 @@ function passendeOrdnerFinden(eingabe, zeilen) {
   const trifft = name => {
     let a = jeName.get(name);
     if (!a) {
-      const t = normalisiereStr(String(name).toLowerCase());
-      a = pruefer.map(p => p.passt(t));
+      const ungekuerzt = String(name).toLowerCase();
+      const t = normalisiereStr(ungekuerzt);
+      a = pruefer.map(p => p.passt(t, ungekuerzt));
       jeName.set(name, a);
     }
     return a;
@@ -3879,6 +3904,56 @@ function verbergeExportFortschritt() {
   exportFortschritt.style.display = "none";
 }
 
+// ── Export: gemeinsame Teile für ZIP und PDF (v38) ───────────
+// Holt ein Bild OHNE Metadaten (GPS, Datum, Kamera). Kann der Browser das
+// Original nicht öffnen (z. B. HEIC vom iPhone am PC), kommt ersatzweise die
+// 1600er-Fassung von Drive. Geht auch das nicht, gibt es einen Fehler –
+// das unbereinigte Original wird nie weitergegeben.
+async function sauberesExportBild(fileId) {
+  const r = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const original = await r.blob();
+  try { return { blob: await exifStrip(original), klein: false }; }
+  catch(e) { /* nicht lesbar → Ersatzfassung */ }
+  const url = await ladeAlsBlobUrl(fileId);
+  try {
+    const ersatz = await (await fetch(url)).blob();
+    return { blob: await exifStrip(ersatz), klein: true };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// File-ID → Adresse (sonst Ordnername), für Dateinamen und Meldungen
+function exportObjekte() {
+  const objMap = {};
+  alleZeilen.forEach(row => {
+    const o = zeilenObjekt(row);
+    if (o.datei_id) objMap[o.datei_id] = o;
+  });
+  return objMap;
+}
+
+// Sagt nach dem Export, was fehlt oder kleiner ist. Ist alles dabei: "".
+function exportMeldung(art, gesamt, fehlend, klein) {
+  const liste = namen => namen.slice(0, 10).map(n => "• " + n).join("\n")
+    + (namen.length > 10 ? `\n… und ${namen.length - 10} weitere` : "");
+  const teile = [];
+  if (fehlend.length === gesamt) {
+    teile.push(`Kein Bild konnte geladen werden – es wurde kein ${art} erstellt.`);
+  } else if (fehlend.length > 0) {
+    teile.push(`${gesamt - fehlend.length} von ${gesamt} Bildern sind im ${art}.\n\nNicht dabei, weil sie sich nicht laden ließen:\n` + liste(fehlend));
+  }
+  if (klein.length > 0) {
+    teile.push(`In kleinerer Fassung dabei, weil dieser Browser das Original nicht öffnen kann (z. B. iPhone-Fotos):\n` + liste(klein));
+  }
+  return teile.join("\n\n");
+}
+
+function exportName(o, nr) {
+  return `Bild ${nr}: ${(o && (o.adresse || o.ordnerName)) || "ohne Adresse"}`;
+}
+
 // ── ZIP-Download ─────────────────────────────────────────────
 async function zipHerunterladen() {
   if (ausgewaehlteIds.size === 0) return;
@@ -3886,49 +3961,36 @@ async function zipHerunterladen() {
   const ids = [...ausgewaehlteIds];
   const zip = new JSZip();
   // G5: Adresse je File-ID nachschlagen für sprechende Dateinamen
-  const objMap = {};
-  alleZeilen.forEach(row => {
-    const o = zeilenObjekt(row);
-    if (o.datei_id) objMap[o.datei_id] = o;
-  });
-  let ok = 0, fehler = 0;
+  const objMap = exportObjekte();
+  const fehlend = [], klein = [];
   for (let i = 0; i < ids.length; i++) {
     const fid = ids[i];
+    const o = objMap[fid];
     zeigeExportFortschritt(`📦 Lade Bild ${i+1} von ${ids.length} …`);
     try {
-      const r = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${fid}?alt=media`);
-      if (!r.ok) throw new Error(r.status);
-      const blob = await r.blob();
-      // G5: mehr Formate erkennen
-      const ct = blob.type || "image/jpeg";
-      let ext = "jpg";
-      if (ct.includes("png")) ext = "png";
-      else if (ct.includes("gif")) ext = "gif";
-      else if (ct.includes("webp")) ext = "webp";
-      else if (ct.includes("heic") || ct.includes("heif")) ext = "heic";
-      // EXIF entfernen (GPS, Datum, Kamera-Infos) – Ergebnis ist immer JPEG
-      let sauberBlob = blob;
-      try { sauberBlob = await exifStrip(blob); ext = "jpg"; } catch(ex) { /* Original beibehalten */ }
+      const bild = await sauberesExportBild(fid);   // immer JPEG, ohne GPS
       // G5: Dateiname mit Adresse statt nur Nummer
-      const o = objMap[fid];
       const basis = (o && (o.adresse || o.strasse))
         ? (o.adresse || o.strasse).replace(/[^a-zA-Z0-9äöüÄÖÜß _-]/g, "_")
         : "bild";
-      zip.file(`${String(i+1).padStart(3,"0")}_${basis}.${ext}`, sauberBlob);
-      ok++;
+      zip.file(`${String(i+1).padStart(3,"0")}_${basis}.jpg`, bild.blob);
+      if (bild.klein) klein.push(exportName(o, i + 1));
     } catch(e) {
-      fehler++;
+      fehlend.push(exportName(o, i + 1));
       console.warn("ZIP-Fehler:", fid, e);
     }
   }
-  zeigeExportFortschritt("📦 ZIP wird erstellt …");
-  const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = `hv-bilder-${ids.length}.zip`; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  if (fehlend.length < ids.length) {
+    zeigeExportFortschritt("📦 ZIP wird erstellt …");
+    const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `hv-bilder-${ids.length - fehlend.length}.zip`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
   verbergeExportFortschritt();
-  if (fehler > 0) alert(`${ok} geladen, ${fehler} Fehler.`);
+  const meldung = exportMeldung("ZIP", ids.length, fehlend, klein);
+  if (meldung) alert(meldung);
 }
 
 // ── PDF-Export (nur Bilder) ──────────────────────────────────
@@ -3942,25 +4004,18 @@ async function pdfErstellen() {
   const W = 210, H = 297, RAND = 8, COLS = 2, ROWS = 2, PRO_SEITE = 4;
   const zW = (W - RAND * (COLS + 1)) / COLS;  // Zellenbreite
   const zH = (H - RAND * (ROWS + 1)) / ROWS;  // Zellenhöhe
+  const objMap = exportObjekte();
+  const fehlend = [], klein = [];
+  let platz = 0;   // v38: zählt nur gelungene Bilder → keine leeren Felder
   for (let i = 0; i < ids.length; i++) {
     zeigeExportFortschritt(`🖨️ Bild ${i+1} von ${ids.length} …`);
-    const pos = i % PRO_SEITE;
-    if (i > 0 && pos === 0) doc.addPage();
-    const col = pos % COLS;
-    const row = Math.floor(pos / COLS);
-    const x0 = RAND + col * (zW + RAND);
-    const y0 = RAND + row * (zH + RAND);
     try {
-      // Original laden → EXIF/GPS entfernen → als JPEG einbetten
-      const r = await fetchMitAuth(`https://www.googleapis.com/drive/v3/files/${ids[i]}?alt=media`);
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      let blob = await r.blob();
-      try { blob = await exifStrip(blob); } catch(ex) { /* Original einbetten */ }
+      const bild = await sauberesExportBild(ids[i]);
       const imgData = await new Promise((resolve, reject) => {
         const fr = new FileReader();
         fr.onload  = () => resolve(fr.result);
         fr.onerror = () => reject(new Error("FileReader-Fehler"));
-        fr.readAsDataURL(blob);
+        fr.readAsDataURL(bild.blob);
       });
       // Bildmaße ermitteln → proportional in die Zelle einpassen, zentriert
       const dim = await new Promise((resolve, reject) => {
@@ -3969,17 +4024,26 @@ async function pdfErstellen() {
         im.onerror = () => reject(new Error("Bild nicht lesbar"));
         im.src = imgData;
       });
+      const pos = platz % PRO_SEITE;
+      if (platz > 0 && pos === 0) doc.addPage();
+      const x0 = RAND + (pos % COLS) * (zW + RAND);
+      const y0 = RAND + Math.floor(pos / COLS) * (zH + RAND);
       const f  = Math.min(zW / dim.w, zH / dim.h);
       const bw = dim.w * f, bh = dim.h * f;
       const x  = x0 + (zW - bw) / 2;
       const y  = y0 + (zH - bh) / 2;
       doc.addImage(imgData, "JPEG", x, y, bw, bh);
+      platz++;
+      if (bild.klein) klein.push(exportName(objMap[ids[i]], i + 1));
     } catch(e) {
+      fehlend.push(exportName(objMap[ids[i]], i + 1));
       console.warn("PDF Bild übersprungen:", ids[i], e);
     }
   }
   verbergeExportFortschritt();
-  doc.save(`HV-Bilder-${new Date().toISOString().slice(0,10)}.pdf`);
+  if (platz > 0) doc.save(`HV-Bilder-${new Date().toISOString().slice(0,10)}.pdf`);
+  const meldung = exportMeldung("PDF", ids.length, fehlend, klein);
+  if (meldung) alert(meldung);
 }
 
 // ── 360°-Viewer (Pannellum) ───────────────────────────────────

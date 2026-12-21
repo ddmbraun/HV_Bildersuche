@@ -651,6 +651,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       max-width: calc(100vw - 40px);
     }
     #auswahl-leiste.aktiv { display: flex; }
+    .auswahl-btn .kurz { display: none; }   /* v39: kurze Namen nur am Handy */
     #auswahl-anzahl {
       font-size: .9rem;
       font-weight: 600;
@@ -817,14 +818,15 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     body.ordner-zurueck-an #galerie-bereich { padding-bottom: 84px; }
     /* v37: Liste aller Unterordner (eingerückt) */
     #ordner-baum { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
-    .baum-zeile {
+    .baum-zeile, .baum-kopf {
       display: flex; align-items: center; gap: 8px; width: 100%;
       text-align: left; background: var(--card-bg); color: var(--text);
       border: none; border-radius: 8px; box-shadow: var(--schatten);
       padding: 9px 12px; cursor: pointer; font-family: inherit; font-size: .9rem;
     }
+    .baum-kopf { cursor: default; box-sizing: border-box; }   /* v39: der geöffnete Ordner selbst */
     .baum-zeile:hover { background: var(--grau2); }
-    .baum-zeile.ebene-0 .baum-name { font-weight: 600; }
+    .baum-zeile.ebene-0 .baum-name, .baum-kopf .baum-name { font-weight: 600; }
     .baum-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .baum-anzahl {
       background: var(--grau2); color: var(--text2); border-radius: 999px;
@@ -1102,6 +1104,25 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       #ergebnis-leiste.leiste-weg { transform: translateY(-160%); }
       #ergebnis-info { font-size: .74rem; line-height: 1.2; }
       #ergebnis-leiste > .sort-btn { flex: 1 1 0; text-align: center; padding: 7px 4px; white-space: nowrap; }
+      /* v39: Auswahl-Menü als flacher Streifen am unteren Rand (zwei Zeilen)
+         statt als hoher Block mitten über den Bildern. */
+      #auswahl-leiste {
+        left: 0; right: 0; bottom: 0; transform: none; max-width: none;
+        border-radius: 14px 14px 0 0; gap: 8px 6px;
+        padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+      }
+      #auswahl-leiste.aktiv { display: grid; }
+      #auswahl-leiste > * { grid-column: span 3; }
+      #auswahl-anzahl, #auswahl-alle, #auswahl-leeren { grid-column: span 4; order: -1; }
+      #auswahl-anzahl { font-size: .8rem; padding-left: 4px; order: -2; }
+      .auswahl-btn { padding: 9px 2px; font-size: .78rem; text-align: center;
+        overflow: hidden; text-overflow: ellipsis; }
+      .auswahl-btn .lang { display: none; }
+      .auswahl-btn .kurz { display: inline; }
+      /* Platz, damit sich die letzten Bilder über den Streifen schieben lassen */
+      body.auswahl-offen #galerie-bereich { padding-bottom: 130px; }
+      #export-fortschritt { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
     }
   </style>
 </head>
@@ -1275,19 +1296,19 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v38</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v39</div>
   </div>
 </div>
 
 <!-- Auswahl-Aktionsleiste -->
 <div id="auswahl-leiste">
   <span id="auswahl-anzahl">0 ausgewählt</span>
-  <button class="auswahl-btn primary" id="auswahl-links-kopieren">📋 Drive-Links kopieren</button>
-  <button class="auswahl-btn" id="auswahl-drive-oeffnen">📁 In Drive öffnen</button>
-  <button class="auswahl-btn" id="auswahl-zip">📦 ZIP herunterladen</button>
-  <button class="auswahl-btn" id="auswahl-pdf">🖨️ PDF erstellen</button>
+  <button class="auswahl-btn primary" id="auswahl-links-kopieren">📋 <span class="lang">Drive-Links kopieren</span><span class="kurz">Links</span></button>
+  <button class="auswahl-btn" id="auswahl-drive-oeffnen">📁 <span class="lang">In Drive öffnen</span><span class="kurz">Drive</span></button>
+  <button class="auswahl-btn" id="auswahl-zip">📦 <span class="lang">ZIP herunterladen</span><span class="kurz">ZIP</span></button>
+  <button class="auswahl-btn" id="auswahl-pdf">🖨️ <span class="lang">PDF erstellen</span><span class="kurz">PDF</span></button>
   <button class="auswahl-btn" id="auswahl-alle">Alle auswählen</button>
-  <button class="auswahl-btn" id="auswahl-leeren">✕ Auswahl leeren</button>
+  <button class="auswahl-btn" id="auswahl-leeren"><span class="lang">✕ </span>Auswahl leeren</button>
 </div>
 <button id="ordner-zurueck" type="button" title="Eine Ordnerebene nach oben">⬅ Zurück</button>
 
@@ -3312,16 +3333,39 @@ function ordnerBaumBauen(zeilen, tiefe) {
   return liste;
 }
 
+// v39: Ebene, an der die Einrückung beginnt. Nach dem Antippen einer Zeile
+// (und beim Zurückgehen von dort) die der vorigen Liste, sonst die aktuelle.
+let _baumGetippt = null;
+function baumBasis(tiefe) {
+  const hier = ordnerPfadAktuell.join("/") + "/";
+  return _baumGetippt && tiefe > 0 && _baumGetippt.pfad.startsWith(hier)
+    ? Math.min(_baumGetippt.basis, tiefe) : tiefe;
+}
+
 function ordnerBaumZeichnen(grid, tiefe) {
-  const baum = ordnerBaumBauen(ordnerTeilbaumZeilen(), tiefe);
+  const zeilen = ordnerTeilbaumZeilen();
+  const baum = ordnerBaumBauen(zeilen, tiefe);
   grid.innerHTML = "";
   if (baum.length === 0) return 0;
   const gezeigt = baum.slice(0, BAUM_MAX);
   let html = '<div id="ordner-baum">';
+  // v39: Wurde der Ordner in der Liste angetippt, bleibt er als erste Zeile
+  // stehen und alles behält seine Einrückung – die Liste sieht aus wie vor
+  // dem Antippen, nur die Nachbarordner fallen weg.
+  const basis = baumBasis(tiefe);
+  const einzugVon = ebene => 12 + Math.min(ebene, 6) * 18;
+  if (basis < tiefe) {
+    const name = ordnerPfadAktuell[tiefe - 1];
+    html += `<div class="baum-kopf" style="padding-left:${einzugVon(tiefe - basis - 1)}px" title="${escHtml(ordnerPfadAktuell.join(" › "))}">`
+          + `<span class="baum-icon">📂</span>`
+          + `<span class="baum-name">${jahrMarkieren(escHtml(name))}</span>`
+          + `<span class="baum-anzahl">${zeilen.length.toLocaleString("de")}</span></div>`;
+  }
   gezeigt.forEach(k => {
-    const einzug = 12 + Math.min(k.ebene, 6) * 18;
+    const ebene = k.ebene + tiefe - basis;
+    const einzug = einzugVon(ebene);
     const name = k.teile[k.teile.length - 1];
-    html += `<button type="button" class="baum-zeile ebene-${Math.min(k.ebene, 1)}"`
+    html += `<button type="button" class="baum-zeile ebene-${Math.min(ebene, 1)}"`
           + ` data-pfad="${escHtml(k.teile.join("/"))}" style="padding-left:${einzug}px"`
           + ` title="${escHtml(k.teile.join(" › "))}">`
           + `<span class="baum-icon">📂</span>`
@@ -3336,6 +3380,7 @@ function ordnerBaumZeichnen(grid, tiefe) {
   grid.innerHTML = html;
   grid.querySelectorAll(".baum-zeile").forEach(b => {
     b.addEventListener("click", () => {
+      _baumGetippt = { pfad: b.dataset.pfad + "/", basis };
       ordnerPfadAktuell = pfadTeile(b.dataset.pfad);
       anzeigeLimit = 200;
       sortiertAnzeigen(aktiveSortierung);
@@ -3811,13 +3856,18 @@ const auswahlLeiste   = document.getElementById("auswahl-leiste");
 const auswahlAnzahl   = document.getElementById("auswahl-anzahl");
 const auswahlModusBtn = document.getElementById("auswahl-modus-btn");
 
+function auswahlLeisteZeigen(an) {
+  auswahlLeiste.classList.toggle("aktiv", an);
+  document.body.classList.toggle("auswahl-offen", an);   // v39: Platz unter der Galerie
+}
+
 function auswahlAktualisieren() {
   const n = ausgewaehlteIds.size;
   auswahlAnzahl.textContent = `${n} ausgewählt`;
   if (n > 0 && auswahlModus) {
-    auswahlLeiste.classList.add("aktiv");
+    auswahlLeisteZeigen(true);
   } else {
-    auswahlLeiste.classList.remove("aktiv");
+    auswahlLeisteZeigen(false);
     neuaufbauWennFrei();
   }
 }
@@ -3829,7 +3879,7 @@ function auswahlModusToggle() {
   if (!auswahlModus) {
     ausgewaehlteIds.clear();
     document.querySelectorAll(".karte.ausgewaehlt").forEach(k => k.classList.remove("ausgewaehlt"));
-    auswahlLeiste.classList.remove("aktiv");
+    auswahlLeisteZeigen(false);
     neuaufbauWennFrei();
   }
 }
@@ -3875,8 +3925,9 @@ document.getElementById("auswahl-links-kopieren").addEventListener("click", () =
     .join("\n");
   navigator.clipboard.writeText(links).then(() => {
     const btn = document.getElementById("auswahl-links-kopieren");
-    btn.textContent = `✓ ${ausgewaehlteIds.size} Link${ausgewaehlteIds.size !== 1 ? "s" : ""} kopiert!`;
-    setTimeout(() => { btn.textContent = "📋 Drive-Links kopieren"; }, 2500);
+    if (!btn.dataset.normal) btn.dataset.normal = btn.innerHTML;   // v39: langer und kurzer Name
+    btn.innerHTML = `✓ <span class="lang">${ausgewaehlteIds.size} Link${ausgewaehlteIds.size !== 1 ? "s" : ""} kopiert!</span><span class="kurz">kopiert</span>`;
+    setTimeout(() => { btn.innerHTML = btn.dataset.normal; }, 2500);
   }).catch(() => { prompt(`${ausgewaehlteIds.size} Drive-Links:`, links); });
 });
 

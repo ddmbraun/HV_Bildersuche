@@ -796,12 +796,17 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     .brotkrume.aktuell:hover { background: none; }
     .brotkrumen-trenner { color: #9aa0a6; flex-shrink: 0; }
     /* v37: fester Zurück-Knopf (das iPhone hat keine Zurück-Taste) */
-    #ordner-zurueck {
-      display: none;
+    /* v40: daneben 🏠, springt direkt zu allen Ordnern */
+    #ordner-knoepfe {
       position: fixed;
       left: 14px;
       bottom: calc(18px + env(safe-area-inset-bottom, 0px));
       z-index: 250;
+      display: flex;
+      gap: 10px;
+    }
+    #ordner-zurueck, #ordner-heim {
+      display: none;
       background: var(--blau);
       color: #fff;
       border: none;
@@ -813,8 +818,9 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       box-shadow: 0 4px 16px rgba(0,0,0,.35);
       cursor: pointer;
     }
-    #ordner-zurueck.sichtbar { display: block; }
-    #auswahl-leiste.aktiv ~ #ordner-zurueck { display: none; }
+    #ordner-heim { padding: 12px 18px; }
+    #ordner-zurueck.sichtbar, #ordner-heim.sichtbar { display: block; }
+    #auswahl-leiste.aktiv ~ #ordner-knoepfe { display: none; }
     body.ordner-zurueck-an #galerie-bereich { padding-bottom: 84px; }
     /* v37: Liste aller Unterordner (eingerückt) */
     #ordner-baum { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
@@ -1071,6 +1077,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       padding-top: 14px;
       margin-top: 4px;
     }
+    #app-version { font-size: .7rem; font-weight: 400; opacity: .75; }
     .eins-version {
       font-size: .72rem;
       color: var(--text2);
@@ -1181,7 +1188,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
      ════════════════════════════════════════════════════════ -->
 
 <header>
-  <h1>🏢<span id="titel-text"> HV Bild-Suche</span></h1>
+  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v40</span></h1>
   <input type="search" id="suchfeld" placeholder="Straße, Ort oder Stichwort eingeben …" disabled>
 
   <button id="login-btn">Mit Google anmelden</button>
@@ -1296,7 +1303,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v39</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v40</div>
   </div>
 </div>
 
@@ -1310,7 +1317,10 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
   <button class="auswahl-btn" id="auswahl-alle">Alle auswählen</button>
   <button class="auswahl-btn" id="auswahl-leeren"><span class="lang">✕ </span>Auswahl leeren</button>
 </div>
-<button id="ordner-zurueck" type="button" title="Eine Ordnerebene nach oben">⬅ Zurück</button>
+<div id="ordner-knoepfe">
+  <button id="ordner-zurueck" type="button" title="Eine Ordnerebene nach oben">⬅ Zurück</button>
+  <button id="ordner-heim" type="button" title="Direkt zu allen Ordnern" aria-label="Alle Ordner">🏠</button>
+</div>
 
 <!-- Export-Fortschritt -->
 <div id="export-fortschritt"></div>
@@ -3298,6 +3308,7 @@ function zurueckKnopfAktualisieren() {
   if (!k) return;
   const an = ordnerModus && ordnerPfadAktuell.length > 0;
   k.classList.toggle("sichtbar", an);
+  document.getElementById("ordner-heim").classList.toggle("sichtbar", an);   // v40
   document.body.classList.toggle("ordner-zurueck-an", an);
   if (an) {
     const oben = ordnerPfadAktuell.length > 1
@@ -3562,6 +3573,16 @@ document.getElementById("ordner-zurueck").addEventListener("click", () => {
     ordnerNavigieren(ordnerPfadAktuell.length - 1);
   }
   zurueckKnopfAktualisieren();
+});
+
+// v40: 🏠 daneben – aus jeder Tiefe direkt zu allen Ordnern. Ein Suchwort wird
+// dabei geleert, sonst stünden dort nur die Treffer statt aller Ordner.
+document.getElementById("ordner-heim").addEventListener("click", () => {
+  if (!ordnerModus) return;
+  clearTimeout(suchTimer);
+  suchfeld.value  = "";
+  gefiltertZeilen = [];
+  ordnerNavigieren(0);
 });
 
 // Ansicht: Liste / Kacheln
@@ -4245,16 +4266,10 @@ document.getElementById("modal-btn-360").addEventListener("click", async () => {
   }
 });
 
-// Versionszeile im Zahnrad-Menue automatisch aus der sw.js lesen - dort wird
-// die Nummer wirklich gepflegt. Die feste Textzeile hier stand seit v24 still
-// und zeigte eine falsche Version an. Kein Cache-Buster noetig: Bei jedem
-// Versionswechsel leert der Service Worker seinen Cache, der erste Abruf holt
-// die frische Datei.
-fetch('./sw.js').then(r => r.text()).then(t => {
-  const m = t.match(/hv-bild-v(\d+)/);
-  const el = document.getElementById('eins-version');
-  if (m && el) el.textContent = 'HV Bild-Suche · v' + m[1];
-}).catch(() => {});
+// v40: Die Versionsnummer steht fest in dieser Seite (Kopfzeile und Zahnrad-Menue)
+// und zeigt damit immer die Fassung, die wirklich laeuft. Frueher kam sie aus der
+// sw.js - die konnte veraltet zwischengespeichert sein. Dass die Nummern hier und
+// in der sw.js zusammenpassen, prueft _pruefung/test_v40.js vor jedem Bau.
 
 </script>
 <!-- JSZip - fest eingebaut 11.08.2026 (v26). Kam vorher von einem fremden Server. -->

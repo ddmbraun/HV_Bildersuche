@@ -4,7 +4,7 @@
 //      von fremden Servern geholt.
 // Drive-API-Daten werden NICHT gecacht (brauchen Auth-Token)
 
-const CACHE_NAME = 'hv-bild-v39';  // Aenderungsnotizen bewusst NICHT hier - diese Datei wird oeffentlich ausgeliefert.
+const CACHE_NAME = 'hv-bild-v40';  // Aenderungsnotizen bewusst NICHT hier - diese Datei wird oeffentlich ausgeliefert.
 const PRECACHE = [
   './',
   './index.html',
@@ -17,7 +17,8 @@ const PRECACHE = [
 // Installation: alles vorab cachen
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE))
+    // v40: 'reload' = am Zwischenspeicher des Browsers vorbei, sonst landet hier die alte Seite
+    caches.open(CACHE_NAME).then(cache => cache.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });
@@ -59,7 +60,9 @@ self.addEventListener('fetch', e => {
                  url.endsWith('/');
   if (istApp) {
     e.respondWith(
-      fetch(e.request).then(resp => {
+      // v40: 'no-cache' = immer beim Server nachfragen. Ohne das durfte der Browser
+      // bis zu 10 Minuten lang die alte Seite aus seinem Zwischenspeicher nehmen.
+      fetch(e.request, { cache: 'no-cache' }).catch(() => fetch(e.request)).then(resp => {
         if (resp && resp.status === 200) {
           const clone = resp.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));

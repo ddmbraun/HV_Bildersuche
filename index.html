@@ -171,10 +171,12 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       flex: 1;
       white-space: nowrap;
     }
+    .such-rahmen { position: relative; flex: 1; min-width: 0; max-width: 480px; display: flex; }
     #suchfeld {
       flex: 1;
-      max-width: 480px;
-      padding: 10px 16px;
+      min-width: 0;
+      width: 100%;
+      padding: 10px 44px 10px 16px;
       border: none;
       border-radius: 24px;
       font-size: 1rem;
@@ -185,6 +187,15 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     }
     #suchfeld:focus { box-shadow: 0 0 0 3px rgba(255,255,255,.4); }
     #suchfeld::placeholder { color: var(--text2); }
+    /* v43: eigenes ✕ – das eingebaute fehlt am iPhone */
+    #suchfeld::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+    #suche-leeren {
+      position: absolute; right: 0; top: 0; bottom: 0; width: 44px;
+      border: none; background: none; color: var(--text2);
+      font-size: 1rem; cursor: pointer; border-radius: 24px;
+    }
+    #suche-leeren:hover { color: var(--text); }
+    #suchfeld:placeholder-shown + #suche-leeren { display: none; }
     #login-btn {
       background: #fff;
       color: var(--blau);
@@ -1058,7 +1069,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       header h1 { font-size: 1.15rem; flex: 0 0 auto; }
       #titel-text { display: none; }
       #nutzer-name, #nutzer-bild { display: none !important; }
-      #suchfeld { max-width: 100%; }
+      .such-rahmen { max-width: 100%; }
       #galerie { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
       #galerie-bereich { padding: 12px; }
       /* Z1: Zahnrad nur hier – es sitzt in #nutzer-info und
@@ -1153,8 +1164,11 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
      ════════════════════════════════════════════════════════ -->
 
 <header>
-  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v42</span></h1>
-  <input type="search" id="suchfeld" placeholder="Straße, Ort oder Stichwort eingeben …" disabled>
+  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v43</span></h1>
+  <div class="such-rahmen">
+    <input type="search" id="suchfeld" placeholder="HV / Ordner suchen …" disabled>
+    <button type="button" id="suche-leeren" title="Suche leeren" aria-label="Suche leeren">✕</button>
+  </div>
 
   <button id="login-btn">Mit Google anmelden</button>
   <div id="nutzer-info">
@@ -1268,7 +1282,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v42</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v43</div>
   </div>
 </div>
 
@@ -1746,6 +1760,8 @@ function abmelden() {
   galerie.innerHTML = "";
   suchfeld.disabled = true;
   suchfeld.value    = "";
+  ordnerPfadAktuell = [];
+  ordnerModusSetzen(true);   // v43: die nächste Anmeldung beginnt wieder mit den Ordnern
   hvTokenWarnVerstecken();
 
   // 3. Lokale Caches löschen (Datenschutz auf geteilten Geräten:
@@ -3259,10 +3275,8 @@ function trefferOrdnerRendern() {
   box.querySelectorAll(".to-namen").forEach(b => {
     b.addEventListener("click", () => {
       ordnerPfadAktuell = pfadTeile(b.dataset.pfad);
-      clearTimeout(suchTimer);
-      suchfeld.value  = "";
-      gefiltertZeilen = [];
-      anzeigeLimit    = 200;
+      sucheLeeren();
+      anzeigeLimit = 200;
       sortiertAnzeigen(aktiveSortierung);
       window.scrollTo({ top: 0 });
     });
@@ -3286,7 +3300,8 @@ function zurueckKnopfAktualisieren() {
   if (an) {
     const oben = ordnerPfadAktuell.length > 1
       ? ordnerPfadAktuell[ordnerPfadAktuell.length - 2] : "Alle Ordner";
-    k.title = ordnerInklUnter ? "Zurück zur Ordnerliste" : "Eine Ebene hoch: " + oben;
+    k.title = suchfeld.value.trim() ? "Suche leeren"
+            : ordnerInklUnter ? "Zurück zur Ordnerliste" : "Eine Ebene hoch: " + oben;
   }
 }
 
@@ -3414,7 +3429,15 @@ function ordnerOeffnen(name) {
   window.scrollTo({ top: 0 });
 }
 
+// v43: Das Suchwort an EINER Stelle leeren, auch eine noch wartende Suche.
+function sucheLeeren() {
+  clearTimeout(suchTimer);
+  suchfeld.value  = "";
+  gefiltertZeilen = [];
+}
+
 function ordnerNavigieren(ebene) {
+  if (ebene === 0) sucheLeeren();   // v43: „Alle Ordner“ zeigt immer alle, nicht nur Treffer
   ordnerInklUnter = false;
   ordnerPfadAktuell = ordnerPfadAktuell.slice(0, ebene);
   anzeigeLimit = 200;
@@ -3422,38 +3445,59 @@ function ordnerNavigieren(ebene) {
   window.scrollTo({ top: 0 });
 }
 
-function ordnerModusToggle() {
-  ordnerModus = !ordnerModus;
+// v43: Suche aufheben, der offene Ordner bleibt offen
+function sucheAufheben() {
+  sucheLeeren();
+  anzeigeLimit = 200;
+  sortiertAnzeigen(aktiveSortierung);
+  window.scrollTo({ top: 0 });
+}
+
+// v43: Ein Schritt zurück, für den Knopf und die Zurück-Taste gleich:
+// erst die Suche, dann „Alle Bilder“, dann eine Ebene hoch.
+// false = es gab nichts mehr zurückzunehmen.
+function einenSchrittZurueck() {
+  if (suchfeld.value.trim()) { sucheAufheben(); return true; }
+  if (!ordnerModus || ordnerPfadAktuell.length === 0) return false;
+  ordnerNavigieren(ordnerPfadAktuell.length - (ordnerInklUnter ? 0 : 1));
+  return true;
+}
+
+function ordnerModusSetzen(an) {
+  ordnerModus = an;
   ordnerInklUnter = false;
   const btn = document.getElementById("ordner-modus-btn");
   btn.classList.toggle("aktiv", ordnerModus);
   document.getElementById("ordner-bereich").style.display = ordnerModus ? "block" : "none";
   zurueckKnopfAktualisieren();   // v37: beim Ausschalten verschwindet der Knopf sofort
-  anzeigeLimit = 200;
   suchfeld.placeholder = ordnerModus
     ? "HV / Ordner suchen …"
     : "Straße, Ort oder Stichwort eingeben …";
+}
+
+function ordnerModusToggle() {
+  sucheLeeren();                 // v43: die andere Ansicht beginnt ohne Suchwort
+  ordnerModusSetzen(!ordnerModus);
+  anzeigeLimit = 200;
   sortiertAnzeigen(aktiveSortierung);
 }
 
 document.getElementById("ordner-modus-btn").addEventListener("click", ordnerModusToggle);
+ordnerModusSetzen(true);         // v43: Die App startet mit den Ordnern (Wunsch Frank 21.12.2026)
 
 // v37: fester Zurück-Knopf – eine Ordnerebene hoch
 document.getElementById("ordner-zurueck").addEventListener("click", () => {
-  if (ordnerModus && ordnerPfadAktuell.length > 0) {
-    // v42: aus „Alle Bilder“ erst zurück zur Ordnerliste, dann eine Ebene hoch
-    ordnerNavigieren(ordnerPfadAktuell.length - (ordnerInklUnter ? 0 : 1));
-  }
+  einenSchrittZurueck();
   zurueckKnopfAktualisieren();
 });
 
-// v40: 🏠 daneben – aus jeder Tiefe direkt zu allen Ordnern. Ein Suchwort wird
-// dabei geleert, sonst stünden dort nur die Treffer statt aller Ordner.
+// v43: ✕ im Suchfeld. mousedown abfangen, damit die Handy-Tastatur bleibt, wie sie ist.
+document.getElementById("suche-leeren").addEventListener("mousedown", e => e.preventDefault());
+document.getElementById("suche-leeren").addEventListener("click", sucheAufheben);
+
+// v40: 🏠 daneben – aus jeder Tiefe direkt zu allen Ordnern (leert auch die Suche).
 document.getElementById("ordner-heim").addEventListener("click", () => {
   if (!ordnerModus) return;
-  clearTimeout(suchTimer);
-  suchfeld.value  = "";
-  gefiltertZeilen = [];
   ordnerNavigieren(0);
 });
 
@@ -3643,8 +3687,7 @@ schriftAnwenden();
 // zu wenige Treffer. Anmeldung und gespeicherte Bilder bleiben.
 function alleFilterZuruecksetzen() {
   // 1. Suche
-  suchfeld.value  = "";
-  gefiltertZeilen = [];
+  sucheLeeren();
 
   // 2. Geo-Filter (Mit GPS / Ohne GPS)
   aktiverGeoFilter = null;
@@ -3663,11 +3706,10 @@ function alleFilterZuruecksetzen() {
   try { localStorage.setItem("hv_nur_ordner", "0"); } catch(e) {}
   suchbereichAnzeigen();
 
-  // 4. Ordner-Ebene zuerst leeren, dann den Modus abschalten –
-  //    sonst zeichnet der Umschalter noch die alte Ebene.
+  // 4. Ganz nach oben. v43: Die Ordneransicht bleibt, wie sie ist –
+  //    sie ist jetzt der Normalfall und kein Filter.
   ordnerPfadAktuell = [];
   ordnerInklUnter   = false;
-  if (ordnerModus) ordnerModusToggle();
 
   // 5. Auswahl-Modus (leert auch die Markierungen)
   if (auswahlModus) auswahlModusToggle();
@@ -3718,12 +3760,7 @@ window.addEventListener("popstate", () => {
   if (panel && panel.classList.contains("offen")) {
     zahnradSchliessen(); _zurueckAnker(); return;
   }
-  if (ordnerModus && ordnerPfadAktuell.length > 0) {
-    ordnerNavigieren(ordnerPfadAktuell.length - 1); _zurueckAnker(); return;
-  }
-  if (suchfeld.value.trim()) {
-    suchfeld.value = ""; filterAnwenden(); _zurueckAnker(); return;
-  }
+  if (einenSchrittZurueck()) { _zurueckAnker(); return; }
   // Nichts mehr offen → kein neuer Anker; der nächste Druck verlässt die App.
 });
 

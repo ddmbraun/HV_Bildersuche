@@ -823,7 +823,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     #auswahl-leiste.aktiv ~ #ordner-knoepfe { display: none; }
     body.ordner-zurueck-an #galerie-bereich { padding-bottom: 84px; }
     /* v37: Liste aller Unterordner (eingerückt) */
-    #ordner-baum { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 4px; }
+    #ordner-baum { display: flex; flex-direction: column; gap: 4px; }
     .baum-zeile, .baum-kopf {
       display: flex; align-items: center; gap: 8px; width: 100%;
       text-align: left; background: var(--card-bg); color: var(--text);
@@ -838,51 +838,12 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
       background: var(--grau2); color: var(--text2); border-radius: 999px;
       padding: 1px 9px; font-size: .76rem; white-space: nowrap;
     }
-    #ordner-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-      gap: 10px;
-    }
-    .ordner-kachel {
-      background: var(--card-bg);
-      border-radius: 10px;
-      box-shadow: var(--schatten);
-      overflow: hidden;
-      cursor: pointer;
-      transition: transform .15s, box-shadow .15s;
-    }
-    .ordner-kachel:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 16px rgba(0,0,0,.18);
-    }
-    .ordner-kachel .karte-bild-wrapper { aspect-ratio: 16/9; }
-    .ordner-kachel .karte-bild-placeholder { font-size: 2rem; }
-    .ordner-kachel-info {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 8px 10px;
-    }
-    .ordner-kachel-icon { font-size: 1.1rem; flex-shrink: 0; }
-    .ordner-kachel-name {
-      flex: 1;
-      min-width: 0;
-      font-size: .85rem;
-      font-weight: 600;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
-    }
-    .ordner-kachel-anzahl {
-      font-size: .72rem;
-      color: var(--text2);
-      background: var(--grau);
-      border-radius: 10px;
-      padding: 2px 8px;
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
+    /* v41: Ordner als schlichte Liste, eine Ebene (statt Kacheln) */
+    .ordner-liste .baum-name { white-space: normal; overflow-wrap: anywhere; }
+    .ordner-liste .baum-zeile { padding-top: 11px; padding-bottom: 11px; }
+    .baum-pfeil { color: #9aa0a6; font-size: 1.1rem; line-height: 1; flex-shrink: 0; }
+    #ordner-baum-btn { margin-left: auto; }
+    .krumen-umbruch { display: none; }
     #ordner-bilder-trenner {
       font-size: .82rem;
       color: var(--text2);
@@ -942,7 +903,10 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     }
 
     @media (max-width: 840px) {
-      #ordner-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+      /* v41: Pfad in der ersten Zeile, die beiden Schalter ordentlich darunter */
+      .krumen-umbruch { display: block; flex-basis: 100%; height: 6px; }
+      #ordner-baum-btn { margin-left: 0; }
+      #ordner-brotkrumen .sort-btn { flex: 1 1 0; justify-content: center; text-align: center; white-space: nowrap; margin: 0 2px; padding: 7px 4px; }
     }
 
     @media print {
@@ -1110,7 +1074,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
         flex-wrap: wrap; gap: 6px; transition: transform .25s ease; }
       #ergebnis-leiste.leiste-weg { transform: translateY(-160%); }
       #ergebnis-info { font-size: .74rem; line-height: 1.2; }
-      #ergebnis-leiste > .sort-btn { flex: 1 1 0; text-align: center; padding: 7px 4px; white-space: nowrap; }
+      #ergebnis-leiste > .sort-btn { flex: 1 1 0; justify-content: center; text-align: center; padding: 7px 4px; white-space: nowrap; }
       /* v39: Auswahl-Menü als flacher Streifen am unteren Rand (zwei Zeilen)
          statt als hoher Block mitten über den Bildern. */
       #auswahl-leiste {
@@ -1188,7 +1152,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
      ════════════════════════════════════════════════════════ -->
 
 <header>
-  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v40</span></h1>
+  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v41</span></h1>
   <input type="search" id="suchfeld" placeholder="Straße, Ort oder Stichwort eingeben …" disabled>
 
   <button id="login-btn">Mit Google anmelden</button>
@@ -1303,7 +1267,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v40</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v41</div>
   </div>
 </div>
 
@@ -2387,7 +2351,7 @@ async function ladeThumbnail(img, fileId, vorschauUrl) {
           // V4: War es nur die Drossel, nach einer Pause automatisch neu
           // versuchen - sonst blieben die Kacheln bis zum Neuladen leer.
           if (String(e2.message).indexOf('429') === 0) {
-            const karte = img.closest('.karte, .ordner-kachel');
+            const karte = img.closest('.karte');
             if (karte) setTimeout(() => {
               img.dataset.loaded = ""; img.dataset.apiFallback = "";
               thumbObserver.observe(karte);
@@ -2826,7 +2790,7 @@ let nur360     = false;      // V2: nur 360-Grad-Bilder (Spalte M)
 let jahrFilter = "";         // V2: "" = alle Jahre, sonst z. B. "2024"
 
 // V2: Alle Zusatzfilter an EINER Stelle - vorher stand der Geo-Block
-// dreimal identisch im Code (Galerie, Ordner-Kacheln, Ordner-Trefferliste).
+// dreimal identisch im Code (Galerie, Ordnerliste, Ordner-Trefferliste).
 function zusatzFilter(basis) {
   if (aktiverGeoFilter === 'gps') {
     basis = basis.filter(r => { const o = zeilenObjekt(r); return o.lat && o.lon; });
@@ -3117,7 +3081,7 @@ function ordnerPrefixPasst(teile) {
   return true;
 }
 
-// Basis für die Ordner-Kacheln: Suche + Geo-Filter respektieren,
+// Basis für die Ordnerliste: Suche + Geo-Filter respektieren,
 // aber OHNE die Ebenen-Einschränkung (wir brauchen den ganzen Teilbaum)
 function ordnerTeilbaumZeilen() {
   let basis = sucheAktiv() ? gefiltertZeilen : alleZeilen;
@@ -3136,7 +3100,7 @@ function ordnerTeilbaumZeilen() {
 // Erscheint im Ordner-Modus, sobald gesucht wird UND man ganz
 // oben steht (🏠 Alle Ordner). Sucht bewusst im GANZEN Bestand –
 // das umgeht zugleich die Falle, dass eine Suche innerhalb eines
-// Ordners nur dort sucht. Ersetzt dort die Ebenen-Kacheln, die
+// Ordners nur dort sucht. Ersetzt dort die Ordnerliste, die
 // bei aktiver Suche ohnehin nur eine Zwischenstation wären.
 const TREFFER_ORDNER_MAX = 80;
 
@@ -3209,17 +3173,27 @@ function trefferOrdnerRendern() {
   let basis = gefiltertZeilen;
   basis = zusatzFilter(basis);
 
+  // v36: Ordner, deren NAME passt, stehen ganz oben
+  const passende = passendeOrdnerFinden(suchfeld.value, zusatzFilter(alleZeilen));
+  const obenSchonDa = new Set(passende.map(e => e.teile.join("/")));
+
   const zaehler = new Map();   // vollständiger Ordnerpfad → Anzahl Treffer
+  const schonOben = new Map(); // v41: Pfad → liegt er in einem Ordner, der oben schon steht?
   basis.forEach(r => {
     const pfad = String(r[COL.pfad] || "").trim();
     if (!pfad) return;
+    let weg = schonOben.get(pfad);
+    if (weg === undefined) {
+      const teile = pfadTeile(pfad);
+      weg = teile.some((_, i) => obenSchonDa.has(teile.slice(0, i + 1).join("/")));
+      schonOben.set(pfad, weg);
+    }
+    if (weg) return;
     zaehler.set(pfad, (zaehler.get(pfad) || 0) + 1);
   });
 
   const alle = [...zaehler.entries()]
     .sort((a, b) => a[0].localeCompare(b[0], "de", { numeric: true }));
-  // v36: Ordner, deren NAME passt, stehen ganz oben
-  const passende = passendeOrdnerFinden(suchfeld.value, zusatzFilter(alleZeilen));
   if (alle.length === 0 && passende.length === 0) { box.style.display = "none"; box.innerHTML = ""; return 0; }
 
   let html = "";
@@ -3247,6 +3221,7 @@ function trefferOrdnerRendern() {
   const gezeigt = alle.slice(0, TREFFER_ORDNER_MAX);
   if (alle.length > 0) {
     html += `<div class="to-kopf${passende.length > 0 ? " to-zweiter" : ""}">📋 ${alle.length.toLocaleString("de")} `
+          + `${passende.length > 0 ? (alle.length === 1 ? "weiterer " : "weitere ") : ""}`
           + `${alle.length === 1 ? "Ordner enthält" : "Ordner enthalten"} Treffer `
           + `– im ganzen Bestand gesucht</div><div class="to-liste">`;
     gezeigt.forEach(([pfad, anzahl]) => {
@@ -3290,16 +3265,17 @@ function trefferOrdnerRendern() {
       window.scrollTo({ top: 0 });
     });
   });
-  return alle.length || passende.length;
+  return alle.length + passende.length;
 }
 
 // ── v37: fester Zurück-Knopf + Liste aller Unterordner (Wunsch Frank 20.12.2026) ──
 // „Es gibt kein Zurück“: Das iPhone hat keine Zurück-Taste, und die Pfadleiste
 // verschwindet beim Scrollen. Darum unten links ein fester Knopf, der eine
-// Ebene hochgeht. Dazu wahlweise statt der Kacheln eine eingerückte Liste
+// Ebene hochgeht. Dazu auf Wunsch statt der einen Ebene eine eingerückte Liste
 // ALLER Unterordner unter dem aktuellen Ordner, zum Durchscrollen.
+// v41: Der ganze Baum ist nur noch auf Wunsch da und startet immer ausgeschaltet.
 let ordnerBaumAnsicht = false;
-try { ordnerBaumAnsicht = localStorage.getItem("hv_ordner_baum") === "1"; } catch(e) {}
+try { localStorage.removeItem("hv_ordner_baum"); } catch(e) {}   // früher gemerkt
 const BAUM_MAX = 1500;   // mehr Zeilen werden nicht gezeichnet, die Zahl wird genannt
 const _baumSort = new Intl.Collator("de", { numeric: true });
 
@@ -3429,16 +3405,19 @@ function ordnerRendern(bilderAnzahl) {
     b.addEventListener("click", () => ordnerNavigieren(i + 1));
     krumen.appendChild(b);
   });
-  // v37: Umschalter Kacheln / Liste aller Unterordner (gemerkt)
+  // v41: am Handy beginnt hier eine neue Zeile (am PC ohne Wirkung)
+  const umbruch = document.createElement("span");
+  umbruch.className = "krumen-umbruch";
+  krumen.appendChild(umbruch);
+  // v37: Umschalter eine Ebene / ganzer Baum (v41: startet immer mit einer Ebene)
   const baumBtn = document.createElement("button");
   baumBtn.className = "sort-btn" + (ordnerBaumAnsicht ? " aktiv" : "");
   baumBtn.id = "ordner-baum-btn";
-  baumBtn.style.marginLeft = "auto";
   baumBtn.textContent = ordnerBaumAnsicht ? "☰ Alle Unterordner ✓" : "☰ Alle Unterordner";
-  baumBtn.title = "Statt der Kacheln eine Liste aller Unterordner zum Durchscrollen";
+  baumBtn.title = "Alle Ebenen auf einmal zeigen, eingerückt untereinander";
   baumBtn.addEventListener("click", () => {
     ordnerBaumAnsicht = !ordnerBaumAnsicht;
-    try { localStorage.setItem("hv_ordner_baum", ordnerBaumAnsicht ? "1" : "0"); } catch(e) {}
+    _baumGetippt = null;
     anzeigeLimit = 200;
     sortiertAnzeigen(aktiveSortierung);
   });
@@ -3458,7 +3437,7 @@ function ordnerRendern(bilderAnzahl) {
   }
 
   // ── T1: Bei aktiver Suche ganz oben die flache Trefferliste
-  //        statt der Ebenen-Kacheln (Wunsch Frank) ──
+  //        statt der Ordnerliste (Wunsch Frank) ──
   const trefferOrdner = trefferOrdnerRendern();
   if (trefferOrdner > 0) {
     grid.innerHTML        = "";
@@ -3475,7 +3454,7 @@ function ordnerRendern(bilderAnzahl) {
   if (ordnerBaumAnsicht) {
     ordnerAnzahl = ordnerBaumZeichnen(grid, tiefe);
   } else {
-    ordnerAnzahl = ordnerKachelnZeichnen(grid, tiefe);
+    ordnerAnzahl = ordnerListeZeichnen(grid, tiefe);
   }
 
   // ── Trenner zwischen Ordnern und Bildern ──
@@ -3494,51 +3473,33 @@ function ordnerRendern(bilderAnzahl) {
   }
 }
 
-function ordnerKachelnZeichnen(grid, tiefe) {
-  // ── Unterordner der aktuellen Ebene ermitteln ──
-  const unterordner = new Map(); // Name → {anzahl, fileId, vorschau}
+// v41: Ordner wie im Windows-Explorer (Wunsch Frank 21.12.2026) – eine Zeile je
+// Ordner, nur die Ebene direkt unter dem offenen Ordner, nach Namen sortiert.
+// Antippen geht eine Ebene tiefer. Die Zahl zählt auch die Bilder darunter.
+function ordnerListeZeichnen(grid, tiefe) {
+  const unterordner = new Map(); // Name → Anzahl Bilder
   ordnerTeilbaumZeilen().forEach(r => {
     const teile = pfadTeile(r[COL.pfad] || "");
     if (teile.length <= tiefe) return; // Bild liegt direkt hier, kein Unterordner
-    const name = teile[tiefe];
-    let e = unterordner.get(name);
-    if (!e) { e = { anzahl: 0, fileId: "", vorschau: "" }; unterordner.set(name, e); }
-    e.anzahl++;
-    if (!e.fileId && r[COL.datei_id]) {
-      e.fileId   = r[COL.datei_id];
-      e.vorschau = r[COL.vorschau] || "";
-    }
+    unterordner.set(teile[tiefe], (unterordner.get(teile[tiefe]) || 0) + 1);
   });
-
-  // ── Kacheln rendern (alphabetisch, deutsch sortiert) ──
   grid.innerHTML = "";
-  const namen = [...unterordner.keys()].sort((a, b) => a.localeCompare(b, "de", { numeric: true }));
-  const frag = document.createDocumentFragment();
-  namen.forEach(name => {
-    const e = unterordner.get(name);
-    const kachel = document.createElement("div");
-    kachel.className = "ordner-kachel";
-    kachel.dataset.fileId   = e.fileId;
-    kachel.dataset.vorschau = e.vorschau;
-    kachel.innerHTML = `
-      <div class="karte-bild-wrapper">
-        <img class="karte-bild" referrerpolicy="no-referrer" alt="${escHtml(name)}">
-        <div class="karte-bild-placeholder">📂</div>
-      </div>
-      <div class="ordner-kachel-info">
-        <span class="ordner-kachel-icon">📂</span>
-        <span class="ordner-kachel-name" title="${escHtml(name)}">${jahrMarkieren(escHtml(name))}</span>
-        <span class="ordner-kachel-anzahl">${e.anzahl.toLocaleString("de")}</span>
-      </div>`;
-    kachel.addEventListener("click", () => ordnerOeffnen(name));
-    if (e.fileId) thumbObserver.observe(kachel); // Vorschaubild lazy laden
-    frag.appendChild(kachel);
+  if (unterordner.size === 0) return 0;
+  const namen = [...unterordner.keys()].sort(_baumSort.compare);
+  grid.innerHTML = '<div id="ordner-baum" class="ordner-liste">' + namen.map(name =>
+    `<button type="button" class="baum-zeile" data-pfad="${escHtml([...ordnerPfadAktuell, name].join("/"))}" style="padding-left:12px"`
+    + ` title="${escHtml(name)}"><span class="baum-icon">📂</span>`
+    + `<span class="baum-name">${jahrMarkieren(escHtml(name))}</span>`
+    + `<span class="baum-anzahl" title="Bilder darin, auch in den Unterordnern">${unterordner.get(name).toLocaleString("de")}</span>`
+    + `<span class="baum-pfeil">›</span></button>`).join("") + "</div>";
+  grid.querySelectorAll(".baum-zeile").forEach((b, i) => {
+    b.addEventListener("click", () => ordnerOeffnen(namen[i]));
   });
-  grid.appendChild(frag);
   return namen.length;
 }
 
 function ordnerOeffnen(name) {
+  _baumGetippt = null;
   ordnerPfadAktuell.push(name);
   anzeigeLimit = 200;
   sortiertAnzeigen(aktiveSortierung);

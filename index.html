@@ -822,17 +822,15 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     #ordner-zurueck.sichtbar, #ordner-heim.sichtbar { display: block; }
     #auswahl-leiste.aktiv ~ #ordner-knoepfe { display: none; }
     body.ordner-zurueck-an #galerie-bereich { padding-bottom: 84px; }
-    /* v37: Liste aller Unterordner (eingerückt) */
+    /* Ordnerliste */
     #ordner-baum { display: flex; flex-direction: column; gap: 4px; }
-    .baum-zeile, .baum-kopf {
+    .baum-zeile {
       display: flex; align-items: center; gap: 8px; width: 100%;
       text-align: left; background: var(--card-bg); color: var(--text);
       border: none; border-radius: 8px; box-shadow: var(--schatten);
       padding: 9px 12px; cursor: pointer; font-family: inherit; font-size: .9rem;
     }
-    .baum-kopf { cursor: default; box-sizing: border-box; }   /* v39: der geöffnete Ordner selbst */
     .baum-zeile:hover { background: var(--grau2); }
-    .baum-zeile.ebene-0 .baum-name, .baum-kopf .baum-name { font-weight: 600; }
     .baum-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .baum-anzahl {
       background: var(--grau2); color: var(--text2); border-radius: 999px;
@@ -842,8 +840,12 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     .ordner-liste .baum-name { white-space: normal; overflow-wrap: anywhere; }
     .ordner-liste .baum-zeile { padding-top: 11px; padding-bottom: 11px; }
     .baum-pfeil { color: #9aa0a6; font-size: 1.1rem; line-height: 1; flex-shrink: 0; }
-    #ordner-baum-btn { margin-left: auto; }
+    .krumen-umbruch + .sort-btn { margin-left: auto; }
     .krumen-umbruch { display: none; }
+    /* v42: Knöpfe, die nur für Bilder gelten, verschwinden ohne Bilder.
+       „Abbrechen“ (laufende Auswahl) bleibt immer erreichbar. */
+    body.keine-bilder #ansicht-btn,
+    body.keine-bilder #auswahl-modus-btn:not(.aktiv) { display: none; }
     #ordner-bilder-trenner {
       font-size: .82rem;
       color: var(--text2);
@@ -905,7 +907,6 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     @media (max-width: 840px) {
       /* v41: Pfad in der ersten Zeile, die beiden Schalter ordentlich darunter */
       .krumen-umbruch { display: block; flex-basis: 100%; height: 6px; }
-      #ordner-baum-btn { margin-left: 0; }
       #ordner-brotkrumen .sort-btn { flex: 1 1 0; justify-content: center; text-align: center; white-space: nowrap; margin: 0 2px; padding: 7px 4px; }
     }
 
@@ -1152,7 +1153,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
      ════════════════════════════════════════════════════════ -->
 
 <header>
-  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v41</span></h1>
+  <h1>🏢<span id="titel-text"> HV Bild-Suche</span> <span id="app-version" title="Version der App">v42</span></h1>
   <input type="search" id="suchfeld" placeholder="Straße, Ort oder Stichwort eingeben …" disabled>
 
   <button id="login-btn">Mit Google anmelden</button>
@@ -1196,7 +1197,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
     <button class="sort-btn" id="sort-alt" title="Älteste Bilder zuerst">📅 Älteste zuerst</button>
     <button class="sort-btn" id="sort-reset" title="Ursprüngliche Reihenfolge">↺ Standard</button>
     <button class="sort-btn" id="ansicht-btn" title="Listenansicht / Kachelansicht">☰ Liste</button>
-    <button class="sort-btn" id="ordner-modus-btn" title="Nach Drive-Ordnerstruktur durchblättern">📂 Ordner</button>
+    <button class="sort-btn" id="ordner-modus-btn" title="Nach Drive-Ordnerstruktur durchblättern">📂 Ordneransicht</button>
     <button class="sort-btn" id="auswahl-modus-btn" title="Bilder auswählen">☑️ Auswählen</button>
     <button class="sort-btn" id="suche-ordner-btn" title="Nur im Ordnernamen suchen – die aus dem GPS abgeleiteten Adressen bleiben dann außen vor">🔎 Nur Ordnername</button>
     <button class="sort-btn" id="filter-gps-btn" title="Nur Bilder, die GPS-Koordinaten haben">📍 Mit GPS</button>
@@ -1267,7 +1268,7 @@ $,!1),g.removeEventListener("mouseleave",ma,!1));s.innerHTML="";s.classList.remo
 
   <div class="eins-fuss">
     <div class="eins-knoepfe" id="eins-konto"></div>
-    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v41</div>
+    <div class="eins-version" id="eins-version">HV Bild-Suche &middot; v42</div>
   </div>
 </div>
 
@@ -2402,6 +2403,7 @@ let anzeigeLimit = 200; // G7: per "Weitere anzeigen"-Button erweiterbar
 
 function galerieAnzeigen(zeilen) {
   galerie.innerHTML = "";
+  document.body.classList.toggle("keine-bilder", zeilen.length === 0);   // v42
   const zeigeMax = Math.min(zeilen.length, anzeigeLimit);
   const mehrBereich = document.getElementById("mehr-laden-bereich");
 
@@ -2898,7 +2900,7 @@ function aktiveZeilen() {
   let basis = sucheAktiv() ? gefiltertZeilen : alleZeilen;
   basis = zusatzFilter(basis);
   // Ordner-Modus: nur Bilder des aktuellen Ordners zeigen
-  // (inkl. Unterordner, wenn ordnerInklUnter aktiv)
+  // (bei „Alle Bilder“ samt Unterordnern)
   if (ordnerModus) {
     const tiefe = ordnerPfadAktuell.length;
     basis = basis.filter(r => {
@@ -3068,7 +3070,7 @@ function sortiertAnzeigen(sortierung) {
 // Kein Drive-API-Aufruf nötig – der Baum entsteht aus den Sheet-Daten.
 let ordnerModus       = false;
 let ordnerPfadAktuell = [];    // z. B. ["Acada HV", "Musterstr. 12"]
-let ordnerInklUnter   = false; // true = Bilder aller Unterordner mit anzeigen
+let ordnerInklUnter   = false; // v42: true = „Alle Bilder“ (samt Unterordnern) statt der Ordnerliste
 
 function pfadTeile(pfad) {
   return String(pfad).split("/").map(t => t.trim()).filter(Boolean);
@@ -3268,15 +3270,10 @@ function trefferOrdnerRendern() {
   return alle.length + passende.length;
 }
 
-// ── v37: fester Zurück-Knopf + Liste aller Unterordner (Wunsch Frank 20.12.2026) ──
+// ── v37: fester Zurück-Knopf (Wunsch Frank 20.12.2026) ──
 // „Es gibt kein Zurück“: Das iPhone hat keine Zurück-Taste, und die Pfadleiste
 // verschwindet beim Scrollen. Darum unten links ein fester Knopf, der eine
-// Ebene hochgeht. Dazu auf Wunsch statt der einen Ebene eine eingerückte Liste
-// ALLER Unterordner unter dem aktuellen Ordner, zum Durchscrollen.
-// v41: Der ganze Baum ist nur noch auf Wunsch da und startet immer ausgeschaltet.
-let ordnerBaumAnsicht = false;
-try { localStorage.removeItem("hv_ordner_baum"); } catch(e) {}   // früher gemerkt
-const BAUM_MAX = 1500;   // mehr Zeilen werden nicht gezeichnet, die Zahl wird genannt
+// Ebene hochgeht.
 const _baumSort = new Intl.Collator("de", { numeric: true });
 
 function zurueckKnopfAktualisieren() {
@@ -3289,92 +3286,8 @@ function zurueckKnopfAktualisieren() {
   if (an) {
     const oben = ordnerPfadAktuell.length > 1
       ? ordnerPfadAktuell[ordnerPfadAktuell.length - 2] : "Alle Ordner";
-    k.title = "Eine Ebene hoch: " + oben;
+    k.title = ordnerInklUnter ? "Zurück zur Ordnerliste" : "Eine Ebene hoch: " + oben;
   }
-}
-
-// Alle Ordner unterhalb der Ebene `tiefe` als Liste in Baum-Reihenfolge
-// (Elternordner vor seinen Unterordnern, deutsch und mit Zahlen sortiert).
-// anzahl = alle Bilder in diesem Ordner, auch in seinen Unterordnern.
-function ordnerBaumBauen(zeilen, tiefe) {
-  const knoten = new Map();
-  zeilen.forEach(r => {
-    const teile = pfadTeile(r[COL.pfad] || "");
-    for (let n = tiefe + 1; n <= teile.length; n++) {
-      const key = teile.slice(0, n).join("/");
-      let e = knoten.get(key);
-      if (!e) { e = { teile: teile.slice(0, n), anzahl: 0 }; knoten.set(key, e); }
-      e.anzahl++;
-    }
-  });
-  const liste = [...knoten.values()];
-  liste.sort((a, b) => {
-    const m = Math.min(a.teile.length, b.teile.length);
-    for (let i = 0; i < m; i++) {
-      const c = _baumSort.compare(a.teile[i], b.teile[i]);
-      if (c !== 0) return c;
-    }
-    return a.teile.length - b.teile.length;
-  });
-  liste.forEach(k => { k.ebene = k.teile.length - tiefe - 1; });
-  return liste;
-}
-
-// v39: Ebene, an der die Einrückung beginnt. Nach dem Antippen einer Zeile
-// (und beim Zurückgehen von dort) die der vorigen Liste, sonst die aktuelle.
-let _baumGetippt = null;
-function baumBasis(tiefe) {
-  const hier = ordnerPfadAktuell.join("/") + "/";
-  return _baumGetippt && tiefe > 0 && _baumGetippt.pfad.startsWith(hier)
-    ? Math.min(_baumGetippt.basis, tiefe) : tiefe;
-}
-
-function ordnerBaumZeichnen(grid, tiefe) {
-  const zeilen = ordnerTeilbaumZeilen();
-  const baum = ordnerBaumBauen(zeilen, tiefe);
-  grid.innerHTML = "";
-  if (baum.length === 0) return 0;
-  const gezeigt = baum.slice(0, BAUM_MAX);
-  let html = '<div id="ordner-baum">';
-  // v39: Wurde der Ordner in der Liste angetippt, bleibt er als erste Zeile
-  // stehen und alles behält seine Einrückung – die Liste sieht aus wie vor
-  // dem Antippen, nur die Nachbarordner fallen weg.
-  const basis = baumBasis(tiefe);
-  const einzugVon = ebene => 12 + Math.min(ebene, 6) * 18;
-  if (basis < tiefe) {
-    const name = ordnerPfadAktuell[tiefe - 1];
-    html += `<div class="baum-kopf" style="padding-left:${einzugVon(tiefe - basis - 1)}px" title="${escHtml(ordnerPfadAktuell.join(" › "))}">`
-          + `<span class="baum-icon">📂</span>`
-          + `<span class="baum-name">${jahrMarkieren(escHtml(name))}</span>`
-          + `<span class="baum-anzahl">${zeilen.length.toLocaleString("de")}</span></div>`;
-  }
-  gezeigt.forEach(k => {
-    const ebene = k.ebene + tiefe - basis;
-    const einzug = einzugVon(ebene);
-    const name = k.teile[k.teile.length - 1];
-    html += `<button type="button" class="baum-zeile ebene-${Math.min(ebene, 1)}"`
-          + ` data-pfad="${escHtml(k.teile.join("/"))}" style="padding-left:${einzug}px"`
-          + ` title="${escHtml(k.teile.join(" › "))}">`
-          + `<span class="baum-icon">📂</span>`
-          + `<span class="baum-name">${jahrMarkieren(escHtml(name))}</span>`
-          + `<span class="baum-anzahl">${k.anzahl.toLocaleString("de")}</span></button>`;
-  });
-  if (baum.length > gezeigt.length) {
-    html += `<div class="to-mehr">… und ${(baum.length - gezeigt.length).toLocaleString("de")} `
-          + `weitere Ordner. Einen Ordner antippen, dann wird die Liste kürzer.</div>`;
-  }
-  html += "</div>";
-  grid.innerHTML = html;
-  grid.querySelectorAll(".baum-zeile").forEach(b => {
-    b.addEventListener("click", () => {
-      _baumGetippt = { pfad: b.dataset.pfad + "/", basis };
-      ordnerPfadAktuell = pfadTeile(b.dataset.pfad);
-      anzeigeLimit = 200;
-      sortiertAnzeigen(aktiveSortierung);
-      window.scrollTo({ top: 0 });
-    });
-  });
-  return baum.length;
 }
 
 function ordnerRendern(bilderAnzahl) {
@@ -3409,31 +3322,29 @@ function ordnerRendern(bilderAnzahl) {
   const umbruch = document.createElement("span");
   umbruch.className = "krumen-umbruch";
   krumen.appendChild(umbruch);
-  // v37: Umschalter eine Ebene / ganzer Baum (v41: startet immer mit einer Ebene)
-  const baumBtn = document.createElement("button");
-  baumBtn.className = "sort-btn" + (ordnerBaumAnsicht ? " aktiv" : "");
-  baumBtn.id = "ordner-baum-btn";
-  baumBtn.textContent = ordnerBaumAnsicht ? "☰ Alle Unterordner ✓" : "☰ Alle Unterordner";
-  baumBtn.title = "Alle Ebenen auf einmal zeigen, eingerückt untereinander";
-  baumBtn.addEventListener("click", () => {
-    ordnerBaumAnsicht = !ordnerBaumAnsicht;
-    _baumGetippt = null;
-    anzeigeLimit = 200;
-    sortiertAnzeigen(aktiveSortierung);
-  });
-  krumen.appendChild(baumBtn);
-  // Umschalter: nur dieser Ordner / inkl. Unterordner
-  if (ordnerPfadAktuell.length > 0) {
-    const alleBtn = document.createElement("button");
-    alleBtn.className = "sort-btn" + (ordnerInklUnter ? " aktiv" : "");
-    alleBtn.textContent = ordnerInklUnter ? "🖼 Inkl. Unterordner ✓" : "🖼 Inkl. Unterordner";
-    alleBtn.title = "Bilder aller Unterordner mit anzeigen";
-    alleBtn.addEventListener("click", () => {
-      ordnerInklUnter = !ordnerInklUnter;
-      anzeigeLimit = 200;
-      sortiertAnzeigen(aktiveSortierung);
+  // v42: Entweder-oder (Wunsch Frank 21.12.2026: „die Bilder tauchen ganz unten auf“):
+  // die Ordner dieser Ebene ODER sofort alle Bilder, auch aus den Unterordnern.
+  // Ohne Unterordner wäre beides dasselbe – dann stehen die Knöpfe nicht da.
+  const tiefe = ordnerPfadAktuell.length;
+  const teilbaum = tiefe > 0 ? ordnerTeilbaumZeilen() : [];
+  if (ordnerInklUnter || teilbaum.some(r => pfadTeile(r[COL.pfad] || "").length > tiefe)) {
+    [[false, "📂 Ordner", "Die Ordner in diesem Ordner zeigen"],
+     [true, `🖼 Alle Bilder (${teilbaum.length.toLocaleString("de")})`, "Alle Bilder zeigen, auch aus den Unterordnern"]
+    ].forEach(([alle, text, hinweis]) => {
+      const b = document.createElement("button");
+      b.className = "sort-btn" + (ordnerInklUnter === alle ? " aktiv" : "");
+      b.id = alle ? "ordner-sicht-bilder" : "ordner-sicht-liste";
+      b.textContent = text;
+      b.title = hinweis;
+      b.addEventListener("click", () => {
+        if (ordnerInklUnter === alle) return;
+        ordnerInklUnter = alle;
+        anzeigeLimit = 200;
+        sortiertAnzeigen(aktiveSortierung);
+        window.scrollTo({ top: 0 });
+      });
+      krumen.appendChild(b);
     });
-    krumen.appendChild(alleBtn);
   }
 
   // ── T1: Bei aktiver Suche ganz oben die flache Trefferliste
@@ -3449,19 +3360,16 @@ function ordnerRendern(bilderAnzahl) {
   }
   grid.style.display = "";
 
-  const tiefe = ordnerPfadAktuell.length;
-  let ordnerAnzahl;
-  if (ordnerBaumAnsicht) {
-    ordnerAnzahl = ordnerBaumZeichnen(grid, tiefe);
-  } else {
-    ordnerAnzahl = ordnerListeZeichnen(grid, tiefe);
+  if (ordnerInklUnter) {          // v42: nur Bilder, sie beginnen sofort oben
+    grid.innerHTML        = "";
+    trenner.style.display = "none";
+    return;
   }
+  const ordnerAnzahl = ordnerListeZeichnen(grid, tiefe);
 
   // ── Trenner zwischen Ordnern und Bildern ──
   if (ordnerAnzahl > 0 && bilderAnzahl > 0) {
-    trenner.textContent = ordnerInklUnter
-      ? `🖼 ${bilderAnzahl.toLocaleString("de")} Bilder in diesem Ordner (inkl. Unterordner):`
-      : `🖼 ${bilderAnzahl.toLocaleString("de")} Bilder direkt in diesem Ordner:`;
+    trenner.textContent = `🖼 ${bilderAnzahl.toLocaleString("de")} Bilder direkt in diesem Ordner:`;
     trenner.style.display = "block";
   } else {
     trenner.style.display = "none";
@@ -3499,7 +3407,7 @@ function ordnerListeZeichnen(grid, tiefe) {
 }
 
 function ordnerOeffnen(name) {
-  _baumGetippt = null;
+  ordnerInklUnter = false;   // v42: ein anderer Ordner beginnt immer mit der Ordnerliste
   ordnerPfadAktuell.push(name);
   anzeigeLimit = 200;
   sortiertAnzeigen(aktiveSortierung);
@@ -3507,6 +3415,7 @@ function ordnerOeffnen(name) {
 }
 
 function ordnerNavigieren(ebene) {
+  ordnerInklUnter = false;
   ordnerPfadAktuell = ordnerPfadAktuell.slice(0, ebene);
   anzeigeLimit = 200;
   sortiertAnzeigen(aktiveSortierung);
@@ -3515,6 +3424,7 @@ function ordnerNavigieren(ebene) {
 
 function ordnerModusToggle() {
   ordnerModus = !ordnerModus;
+  ordnerInklUnter = false;
   const btn = document.getElementById("ordner-modus-btn");
   btn.classList.toggle("aktiv", ordnerModus);
   document.getElementById("ordner-bereich").style.display = ordnerModus ? "block" : "none";
@@ -3531,7 +3441,8 @@ document.getElementById("ordner-modus-btn").addEventListener("click", ordnerModu
 // v37: fester Zurück-Knopf – eine Ordnerebene hoch
 document.getElementById("ordner-zurueck").addEventListener("click", () => {
   if (ordnerModus && ordnerPfadAktuell.length > 0) {
-    ordnerNavigieren(ordnerPfadAktuell.length - 1);
+    // v42: aus „Alle Bilder“ erst zurück zur Ordnerliste, dann eine Ebene hoch
+    ordnerNavigieren(ordnerPfadAktuell.length - (ordnerInklUnter ? 0 : 1));
   }
   zurueckKnopfAktualisieren();
 });
